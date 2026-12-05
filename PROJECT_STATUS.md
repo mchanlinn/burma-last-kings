@@ -1,19 +1,23 @@
 # Project Status
 
-## Stage 1 — UI Foundation
+## Stage 1 — Royal UI Foundation
 
-Implemented in this milestone:
-- Main menu, Single Player, About screens
-- Settings UI with local ConfigFile persistence
-- Skirmish lobby UI with eight player slots
-- Loading placeholder and Map Editor foundation screen
-- Shared royal red / gold UI theme
+Implemented:
+- Royal Burmese red, dark lacquer and antique-gold UI theme
+- Main Menu and Single Player navigation
+- Skirmish Lobby with eight configurable player slots
+- Player status, color, civilization and team selectors
+- Map selector and a drawn minimap preview with spawn markers
+- Starting Rice and Game Speed selectors
+- Settings screen with local ConfigFile persistence
+- Map Editor foundation screen and navigation placeholders
 - SceneManager and SettingsManager autoloads
 
-Not implemented yet:
-- Editable 3D terrain, terrain painting, object placement, Undo/Redo
-- .blmap map serialization, import/export, Android SAF
-- RTS economy, construction, units, AI, combat
-- Campaign, multiplayer, mods, Android APK build and device validation
+Not implemented or device-tested:
+- 3D RTS battlefield, units, economy, AI and combat
+- Actual terrain editing, object placement, Undo/Redo
+- .blmap serialization, import/export and Android SAF
+- Campaign, multiplayer and mods
+- Android APK export and on-device performance validation
 
-The project is a foundation prototype, not a complete playable RTS. Open in Godot 4.x and run the main scene to validate on the target device.
+This is a UI prototype milestone, not a complete playable RTS. The updated GDScript has been committed, but a Godot editor/runtime validation has not yet been performed in this environment.
