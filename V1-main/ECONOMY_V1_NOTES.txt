@@ -1,0 +1,17 @@
+Burma: Last Kings — Economy Architecture V1
+
+Implemented in this build:
+- EconomyManager autoload tracks gold per active player.
+- Default Skirmish starting gold is now 10,000 (the 20,000 and 40,000 choices remain available).
+- EconomyManager supports start_match(), get_gold(), can_afford(), spend_gold(), add_gold(), and reset().
+- GoldMine scene/script supports a finite 10,000-gold deposit and up to 3 assigned workers.
+- Mine production credits the owning player's gold directly; workers do not need to return to a town center.
+- GoldMine stops production and emits mine_depleted when its deposit is exhausted.
+
+Important balance note:
+- gold_per_worker_per_second defaults to 0.0 intentionally. The production rate has not been confirmed, so the mine will not generate gold until a rate is chosen in the Inspector.
+- Mine construction cost has not been implemented because its value has not been confirmed.
+- The current Skirmish project still ends at the setup milestone; a playable match/gameplay scene is not yet connected. EconomyManager is initialized from the lobby setup and the GoldMine component is ready to be instanced by the future gameplay scene.
+
+Testing:
+- This environment does not have the Godot executable installed. The project has been edited structurally and ZIP integrity will be checked, but it still needs to be opened and run in Godot 4.7 on the target device.
