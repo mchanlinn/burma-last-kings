@@ -68,6 +68,15 @@ var train_worker_btn: Button
 var train_infantry_btn: Button
 var produced_units: Array[Dictionary] = []
 var next_unit_id := 1
+var selected_unit_ids: Array[int] = []
+var multi_select_mode := false
+var multi_select_btn: Button
+var selected_units_label: Label
+var map_pointer_down := false
+var map_pointer_start := Vector2.ZERO
+var map_pointer_moved := false
+var unit_move_tweens: Dictionary = {}
+const UNIT_SELECT_DRAG_THRESHOLD := 12.0
 
 func _process(delta: float) -> void:
     var speed := float(match_settings.get("game_speed", 1.0))
@@ -273,6 +282,22 @@ func _build_interface() -> void:
     training_status_label.add_theme_font_size_override("font_size", 11)
     training_status_label.add_theme_color_override("font_color", CREAM)
     side_box.add_child(training_status_label)
+
+    var unit_selection_title := Label.new()
+    unit_selection_title.text = "UNIT CONTROL"
+    unit_selection_title.add_theme_color_override("font_color", GOLD)
+    side_box.add_child(unit_selection_title)
+    selected_units_label = Label.new()
+    selected_units_label.text = "No units selected."
+    selected_units_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    selected_units_label.add_theme_font_size_override("font_size", 11)
+    selected_units_label.add_theme_color_override("font_color", CREAM)
+    side_box.add_child(selected_units_label)
+    multi_select_btn = Button.new()
+    multi_select_btn.text = "MULTI-SELECT: OFF"
+    multi_select_btn.custom_minimum_size = Vector2(0, 36)
+    multi_select_btn.pressed.connect(_toggle_multi_select_mode)
+    side_box.add_child(multi_select_btn)
 
     side_box.add_child(HSeparator.new())
     var navigation_title := Label.new()
@@ -520,25 +545,40 @@ func _on_map_gui_input(event: InputEvent) -> void:
                 map_dragging = true
                 map_drag_origin = event.global_position
                 map_pan_origin = map_pan
+                map_pointer_down = true
+                map_pointer_start = event.position
+                map_pointer_moved = false
             else:
+                if map_pointer_down and not map_pointer_moved and not placement_mode:
+                    _handle_unit_move_tap(event.position)
+                map_pointer_down = false
                 map_dragging = false
             map_texture.accept_event()
     elif event is InputEventMouseMotion and placement_mode:
         _update_placement_preview(event.position)
         map_texture.accept_event()
     elif event is InputEventMouseMotion and map_dragging and not placement_mode:
-        var mouse_delta: Vector2 = event.global_position - map_drag_origin
-        map_pan = map_pan_origin + mouse_delta
-        _apply_map_transform()
+        if map_pointer_down and event.position.distance_to(map_pointer_start) > UNIT_SELECT_DRAG_THRESHOLD:
+            map_pointer_moved = true
+        if map_pointer_moved:
+            var mouse_delta: Vector2 = event.global_position - map_drag_origin
+            map_pan = map_pan_origin + mouse_delta
+            _apply_map_transform()
         map_texture.accept_event()
 
     # Native touchscreen support for Android/iOS.
     elif event is InputEventScreenTouch:
         if event.pressed:
             active_touches[event.index] = event.position
+            if active_touches.size() == 1:
+                map_pointer_down = true
+                map_pointer_start = event.position
+                map_pointer_moved = false
             if active_touches.size() >= 2:
+                map_pointer_moved = true
                 last_pinch_distance = _get_touch_distance()
             elif placement_mode:
+                map_pointer_moved = true
                 if not placement_candidate_set:
                     placement_candidate_position = event.position
                     placement_candidate_set = true
@@ -551,15 +591,19 @@ func _on_map_gui_input(event: InputEvent) -> void:
                 map_drag_origin = event.position
                 map_pan_origin = map_pan
         else:
+            if active_touches.size() == 1 and map_pointer_down and not map_pointer_moved and not placement_mode:
+                _handle_unit_move_tap(event.position)
             active_touches.erase(event.index)
             if active_touches.size() < 2:
                 last_pinch_distance = 0.0
             if active_touches.is_empty():
                 map_dragging = false
+                map_pointer_down = false
         map_texture.accept_event()
     elif event is InputEventScreenDrag:
         active_touches[event.index] = event.position
         if active_touches.size() >= 2:
+            map_pointer_moved = true
             var current_distance: float = _get_touch_distance()
             if last_pinch_distance > 0.0 and current_distance > 0.0:
                 var pinch_factor: float = current_distance / last_pinch_distance
@@ -570,9 +614,12 @@ func _on_map_gui_input(event: InputEvent) -> void:
             placement_candidate_set = true
             _update_placement_preview(event.position)
         else:
-            var touch_delta: Vector2 = event.position - map_drag_origin
-            map_pan = map_pan_origin + touch_delta
-            _apply_map_transform()
+            if map_pointer_down and event.position.distance_to(map_pointer_start) > UNIT_SELECT_DRAG_THRESHOLD:
+                map_pointer_moved = true
+            if map_pointer_moved:
+                var touch_delta: Vector2 = event.position - map_drag_origin
+                map_pan = map_pan_origin + touch_delta
+                _apply_map_transform()
         map_texture.accept_event()
 
 func _get_touch_distance() -> float:
@@ -650,6 +697,116 @@ func _try_place_barracks_at(local_position: Vector2) -> void:
     info_label.text = "Barracks constructed. You can now train Workers and Infantry."
     _refresh_training_status()
 
+func _toggle_multi_select_mode() -> void:
+    multi_select_mode = not multi_select_mode
+    if is_instance_valid(multi_select_btn):
+        multi_select_btn.text = "MULTI-SELECT: ON" if multi_select_mode else "MULTI-SELECT: OFF"
+    info_label.text = "Multi-select enabled. Tap units to add/remove them." if multi_select_mode else "Single-unit selection enabled."
+    _refresh_unit_selection()
+
+func _select_unit(unit_id: int) -> void:
+    if placement_mode:
+        return
+    if multi_select_mode:
+        if selected_unit_ids.has(unit_id):
+            selected_unit_ids.erase(unit_id)
+        else:
+            selected_unit_ids.append(unit_id)
+    else:
+        selected_unit_ids.clear()
+        selected_unit_ids.append(unit_id)
+    info_label.text = "%d unit(s) selected. Tap open ground to move." % selected_unit_ids.size()
+    _refresh_unit_selection()
+
+func _refresh_unit_selection() -> void:
+    if is_instance_valid(selected_units_label):
+        if selected_unit_ids.is_empty():
+            selected_units_label.text = "No units selected."
+        else:
+            var selected_types: Array[String] = []
+            for unit_id in selected_unit_ids:
+                for unit in produced_units:
+                    if int(unit.get("id", -1)) == unit_id:
+                        selected_types.append(str(unit.get("type", "unit")).capitalize())
+                        break
+            selected_units_label.text = "Selected: %d\n%s\nTap open ground to move." % [selected_unit_ids.size(), ", ".join(selected_types)]
+    for unit in produced_units:
+        var marker: Button = unit.get("marker")
+        if not is_instance_valid(marker):
+            continue
+        var is_selected := selected_unit_ids.has(int(unit.get("id", -1)))
+        var style := StyleBoxFlat.new()
+        style.bg_color = Color("#b58a36") if is_selected else (Color("#315b38") if str(unit.get("type", "")) == "worker" else Color("#7b3028"))
+        style.border_color = Color("#fff0a8") if is_selected else Color("#f0dfbd")
+        style.set_border_width_all(3 if is_selected else 2)
+        style.set_corner_radius_all(17)
+        marker.add_theme_stylebox_override("normal", style)
+        marker.add_theme_stylebox_override("hover", style)
+        marker.add_theme_stylebox_override("pressed", style)
+
+func _get_new_unit_spawn_uv(unit_id: int) -> Vector2:
+    var display_rect := _get_map_display_rect()
+    if display_rect.size.x <= 0.0 or display_rect.size.y <= 0.0:
+        return barracks_uv
+    var unit_index := maxi(unit_id - 1, 0)
+    var offset := Vector2(42.0 + float(unit_index % 4) * 28.0, 24.0 + float(int(unit_index / 4)) * 28.0)
+    return Vector2(clampf(barracks_uv.x + offset.x / display_rect.size.x, 0.02, 0.98), clampf(barracks_uv.y + offset.y / display_rect.size.y, 0.02, 0.98))
+
+func _handle_unit_move_tap(local_position: Vector2) -> void:
+    if selected_unit_ids.is_empty() or placement_mode:
+        return
+    var display_rect := _get_map_display_rect()
+    if not display_rect.has_point(local_position):
+        return
+    var destination_uv := (local_position - display_rect.position) / display_rect.size
+    var destination_marker := Label.new()
+    destination_marker.text = "✦"
+    destination_marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    destination_marker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    destination_marker.add_theme_font_size_override("font_size", 28)
+    destination_marker.add_theme_color_override("font_color", Color("#ffe28a"))
+    destination_marker.custom_minimum_size = Vector2(34, 34)
+    destination_marker.size = Vector2(34, 34)
+    destination_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    destination_marker.position = local_position - destination_marker.size * 0.5
+    map_texture.add_child(destination_marker)
+    var marker_tween := create_tween()
+    marker_tween.tween_property(destination_marker, "modulate:a", 0.0, 0.65)
+    marker_tween.tween_callback(Callable(destination_marker, "queue_free"))
+
+    var selected_count := selected_unit_ids.size()
+    for i in range(selected_count):
+        var unit_id := selected_unit_ids[i]
+        for unit in produced_units:
+            if int(unit.get("id", -1)) != unit_id:
+                continue
+            var start_uv: Vector2 = unit.get("uv", barracks_uv)
+            var row_start := int(i / 3) * 3
+            var row_count := mini(3, selected_count - row_start)
+            var column := i % 3
+            var formation_offset := Vector2((float(column) - float(row_count - 1) * 0.5) * 22.0 / display_rect.size.x, float(int(i / 3)) * 22.0 / display_rect.size.y)
+            var target_uv := Vector2(clampf(destination_uv.x + formation_offset.x, 0.02, 0.98), clampf(destination_uv.y + formation_offset.y, 0.02, 0.98))
+            if unit_move_tweens.has(unit_id):
+                var old_tween: Tween = unit_move_tweens[unit_id]
+                if is_instance_valid(old_tween) and old_tween.is_running():
+                    old_tween.kill()
+            var distance := start_uv.distance_to(target_uv) * maxf(display_rect.size.x, display_rect.size.y)
+            var duration := clampf(distance / 180.0, 0.35, 2.5)
+            var move_tween := create_tween()
+            var mover := move_tween.tween_method(Callable(self, "_set_unit_uv").bind(unit_id), start_uv, target_uv, duration)
+            mover.set_trans(Tween.TRANS_SINE)
+            mover.set_ease(Tween.EASE_IN_OUT)
+            unit_move_tweens[unit_id] = move_tween
+            break
+    info_label.text = "Move order issued to %d unit(s)." % selected_count
+
+func _set_unit_uv(unit_uv: Vector2, unit_id: int) -> void:
+    for unit in produced_units:
+        if int(unit.get("id", -1)) == unit_id:
+            unit["uv"] = unit_uv
+            _reposition_mine_markers()
+            return
+
 func _select_barracks() -> void:
     info_label.text = "Barracks selected. Use UNIT TRAINING to produce troops."
     _refresh_training_status()
@@ -680,7 +837,8 @@ func _complete_training_unit() -> void:
     unit_marker.custom_minimum_size = Vector2(34, 34)
     unit_marker.size = Vector2(34, 34)
     unit_marker.focus_mode = Control.FOCUS_NONE
-    unit_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    unit_marker.mouse_filter = Control.MOUSE_FILTER_STOP
+    unit_marker.pressed.connect(_select_unit.bind(next_unit_id))
     unit_marker.add_theme_font_size_override("font_size", 14)
     unit_marker.add_theme_color_override("font_color", Color.WHITE)
     var unit_style := StyleBoxFlat.new()
@@ -692,11 +850,14 @@ func _complete_training_unit() -> void:
     unit_marker.add_theme_stylebox_override("hover", unit_style)
     unit_marker.add_theme_stylebox_override("pressed", unit_style)
     map_texture.add_child(unit_marker)
-    produced_units.append({"id": next_unit_id, "type": unit_type, "marker": unit_marker})
+    var new_unit_id := next_unit_id
+    var spawn_uv := _get_new_unit_spawn_uv(new_unit_id)
+    produced_units.append({"id": new_unit_id, "type": unit_type, "marker": unit_marker, "uv": spawn_uv})
     next_unit_id += 1
+    _refresh_unit_selection()
     if not training_queue.is_empty():
         training_time_left = float(training_queue[0].get("duration", WORKER_TRAIN_TIME))
-    info_label.text = "%s trained. Unit control will be added in the next stage." % unit_type.capitalize()
+    info_label.text = "%s trained. Tap the unit to select it, then tap open ground to move." % unit_type.capitalize()
     _reposition_mine_markers()
     _refresh_training_status()
 
@@ -955,13 +1116,12 @@ func _reposition_mine_markers() -> void:
         var barracks_center := display_rect.position + barracks_uv * display_rect.size
         barracks_marker.position = barracks_center - barracks_marker.size * 0.5
     if is_instance_valid(barracks_marker):
-        var barracks_center_for_units := display_rect.position + barracks_uv * display_rect.size
         for unit in produced_units:
             var unit_marker: Control = unit.get("marker")
             if is_instance_valid(unit_marker):
-                var unit_index := int(unit.get("id", 1))
-                var offset := Vector2(42.0 + float((unit_index - 1) % 4) * 28.0, 24.0 + float(int((unit_index - 1) / 4)) * 28.0)
-                unit_marker.position = barracks_center_for_units + offset - unit_marker.size * 0.5
+                var unit_uv: Vector2 = unit.get("uv", barracks_uv)
+                var unit_center := display_rect.position + unit_uv * display_rect.size
+                unit_marker.position = unit_center - unit_marker.size * 0.5
     for record in mine_records:
         var marker: Control = record.get("marker")
         var uv: Vector2 = record.get("uv", Vector2.ZERO)
