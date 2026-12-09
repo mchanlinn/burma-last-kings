@@ -183,9 +183,26 @@ func _ready() -> void:
     _noise.frequency = 0.035
     _noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
     _generate_terrain()
-    _atlas_texture = BLKTerrainAtlas.create_texture()
-    _object_texture = BLKTerrainAtlas.create_object_texture()
+    set_lighting(0.94, 1.06, 0.86, 0.012)
     _build_chunks()
+
+## Adjust battlefield brightness, contrast, saturation, and warm/cool balance.
+## Regrading happens only when settings change, never every frame.
+func set_lighting(brightness: float, contrast: float, saturation: float, warmth: float = 0.012) -> void:
+    _atlas_texture = BLKMapLighting.grade_texture(
+        BLKTerrainAtlas.create_texture(), brightness, contrast, saturation, warmth
+    )
+    _object_texture = BLKMapLighting.grade_texture(
+        BLKTerrainAtlas.create_object_texture(), brightness, contrast, saturation, warmth
+    )
+
+    # A subtle warm-neutral tint also affects vector-drawn terrain details.
+    modulate = Color(0.98, 0.97, 0.94, 1.0)
+
+    for chunk in _chunks:
+        chunk.atlas_texture = _atlas_texture
+        chunk.object_texture = _object_texture
+        chunk.queue_redraw()
 
 func _generate_terrain() -> void:
     terrain_grid.resize(BLKMapData.MAP_WIDTH * BLKMapData.MAP_HEIGHT)
