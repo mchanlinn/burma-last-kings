@@ -28,7 +28,7 @@ class SpawnMarkerOverlay:
 const GOLD := Color("#e2b65e")
 const CREAM := Color("#f0dfbd")
 const PANEL := Color("#21140e")
-const OFFICIAL := [{"name":"River Crown Valley", "width":126, "height":126, "preview":"res://assets/official_frontier_map.png", "data":"res://assets/official_frontier_map.json", "kind":"Official"}]
+const OFFICIAL := [\n    {"id":"river_crown_valley", "name":"River Crown Valley", "width":126, "height":126, "preview":"res://assets/official_frontier_map.png", "data":"res://assets/official_frontier_map.json", "kind":"Official"},\n    {"id":"frontier_stronghold", "name":"Frontier Stronghold", "width":200, "height":200, "preview":"", "data":"", "kind":"Official", "procedural":true}\n]
 const FACTIONS := ["Burma", "Random"]
 const COLORS := [Color("#d93636"), Color("#2875d5"), Color("#3b9b55"), Color("#e0bd35"), Color("#9b59b6"), Color("#27a7a7"), Color("#d47a35"), Color("#d7d7d7")]
 
@@ -59,12 +59,9 @@ func _init_players() -> void:
         players.append({"type":"Human" if i == 0 else ("Computer" if i == 1 else "Open"), "faction":"Burma" if i == 0 else "Random", "team":1 if i == 0 else (2 if i == 1 else 0), "color":i, "spawn":i if i < 2 else -1})
 
 func _select_default_map() -> void:
-    var m: Dictionary = OFFICIAL[0].duplicate(true)
-    var f := FileAccess.open(m.data, FileAccess.READ)
-    if f:
-        var parsed = JSON.parse_string(f.get_as_text())
-        if parsed is Dictionary:
-            m["map_data"] = parsed
+    var m: Dictionary = OFFICIAL[1].duplicate(true)
+    m["map_data"] = BLKMapPreview.create_frontier_map_data()
+    m["preview_texture"] = BLKMapPreview.create_frontier_texture()
     selected_map = m
 
 func _build_ui() -> void:
@@ -325,14 +322,14 @@ func _build_map_dialog() -> void:
     var official_page := VBoxContainer.new()
     tabs.add_child(official_page)
     tabs.set_tab_title(0, "OFFICIAL MAPS")
-    _add_map_choice(official_page, "River Crown Valley", "126 × 126  •  8 Spawn Slots  •  Land", "res://assets/official_frontier_map.png", true)
+    _add_map_choice(official_page, "River Crown Valley", "126 × 126  •  8 Spawn Slots  •  Classic", "res://assets/official_frontier_map.png", true, "", null, "river_crown_valley")\n    _add_map_choice(official_page, "Frontier Stronghold", "200 × 200  •  2 Spawn Slots  •  Isometric 1 vs 1", "", true, "", BLKMapPreview.create_frontier_texture(), "frontier_stronghold")
     var unofficial_page := VBoxContainer.new()
     tabs.add_child(unofficial_page)
     tabs.set_tab_title(1, "UNOFFICIAL MAPS")
     _load_unofficial_choices(unofficial_page)
     _button(root, "CONFIRM MAP", func(): map_dialog.hide(); _refresh_map_preview(); _refresh_slots(), 150)
 
-func _add_map_choice(parent: VBoxContainer, title_text: String, detail: String, image_path: String, official: bool, path: String = "") -> void:
+func _add_map_choice(parent: VBoxContainer, title_text: String, detail: String, image_path: String, official: bool, path: String = "", preview_texture: Texture2D = null, map_id: String = "") -> void:
     var b := Button.new()
     b.custom_minimum_size.y = 86
     b.text = ""
@@ -341,7 +338,7 @@ func _add_map_choice(parent: VBoxContainer, title_text: String, detail: String, 
     row.mouse_filter = Control.MOUSE_FILTER_IGNORE
     b.add_child(row)
     var img := TextureRect.new()
-    img.texture = load(image_path)
+    img.texture = preview_texture if preview_texture != null else load(image_path)
     img.custom_minimum_size = Vector2(120, 70)
     img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -359,7 +356,7 @@ func _add_map_choice(parent: VBoxContainer, title_text: String, detail: String, 
     meta.text = detail
     meta.add_theme_color_override("font_color", CREAM)
     labels.add_child(meta)
-    b.pressed.connect(func(): _choose_map(title_text, image_path, official, path))
+    b.pressed.connect(func(): _choose_map(title_text, image_path, official, path, map_id, preview_texture))
     parent.add_child(b)
 
 func _load_unofficial_choices(parent: VBoxContainer) -> void:
@@ -383,25 +380,35 @@ func _load_unofficial_choices(parent: VBoxContainer) -> void:
         empty.add_theme_color_override("font_color", CREAM)
         parent.add_child(empty)
 
-func _choose_map(title_text: String, image_path: String, official: bool, path: String) -> void:
+func _choose_map(title_text: String, image_path: String, official: bool, path: String, map_id: String = "", preview_texture: Texture2D = null) -> void:
     var d: Dictionary = {}
     if official:
-        d = OFFICIAL[0].duplicate(true)
-        var f := FileAccess.open(d.data, FileAccess.READ)
-        if f:
-            var parsed = JSON.parse_string(f.get_as_text())
-            if parsed is Dictionary: d.map_data = parsed
+        for official_entry in OFFICIAL:
+            if str(official_entry.get("id", "")) == map_id:
+                d = official_entry.duplicate(true)
+                break
+        if d.is_empty():
+            d = OFFICIAL[0].duplicate(true)
+        if str(d.get("id", "")) == "frontier_stronghold":
+            d["map_data"] = BLKMapPreview.create_frontier_map_data()
+            d["preview_texture"] = preview_texture if preview_texture != null else BLKMapPreview.create_frontier_texture()
+        else:
+            var f := FileAccess.open(str(d.get("data", "")), FileAccess.READ)
+            if f:
+                var parsed = JSON.parse_string(f.get_as_text())
+                if parsed is Dictionary: d["map_data"] = parsed
     else:
         var f := FileAccess.open(path, FileAccess.READ)
         if f:
             var parsed = JSON.parse_string(f.get_as_text())
-            if parsed is Dictionary: d.map_data = parsed
+            if parsed is Dictionary: d["map_data"] = parsed
         d.name = title_text
         d.width = int(d.get("map_data", {}).get("width",82))
         d.height = int(d.get("map_data", {}).get("height",82))
         d.preview = image_path
         d.kind = "Unofficial"
         d.path = path
+        d.id = "unofficial"
     selected_map = d
     for i in range(8): players[i].spawn = i if i < selected_map.get("map_data", {}).get("spawns", []).size() else -1
     _refresh_slots()
@@ -409,8 +416,11 @@ func _choose_map(title_text: String, image_path: String, official: bool, path: S
 
 func _refresh_map_preview() -> void:
     if not is_instance_valid(map_preview): return
-    var path := str(selected_map.get("preview", "res://assets/official_frontier_map.png"))
-    map_preview.texture = load(path) if ResourceLoader.exists(path) else load("res://assets/official_frontier_map.png")
+    if selected_map.get("preview_texture", null) is Texture2D:
+        map_preview.texture = selected_map.get("preview_texture")
+    else:
+        var path := str(selected_map.get("preview", "res://assets/official_frontier_map.png"))
+        map_preview.texture = load(path) if ResourceLoader.exists(path) else load("res://assets/official_frontier_map.png")
     map_name_label.text = str(selected_map.get("name", "Unknown Map"))
     var count: int = selected_map.get("map_data", {}).get("spawns", []).size()
     map_meta_label.text = "%d × %d  |  %d Spawn Slots  |  %s" % [int(selected_map.get("width",126)), int(selected_map.get("height",126)), count, str(selected_map.get("kind","Official"))]
@@ -505,7 +515,7 @@ func _play_game() -> void:
     if active.size() > selected_map.get("map_data", {}).get("spawns", []).size():
         status_label.text = "Selected map does not have enough spawn points. Choose another map or edit its spawns."
         return
-    MapSession.selected_path = str(selected_map.get("path", ""))
+    MapSession.selected_path = str(selected_map.get("path", ""))\n    MapSession.selected_map_id = str(selected_map.get("id", "unofficial" if MapSession.selected_path != "" else "river_crown_valley"))\n    MapSession.selected_map_data = selected_map.get("map_data", {}).duplicate(true)
     var starting_gold: int = [10000, 20000, 40000][gold_picker.selected]
     MapSession.set_meta("skirmish_settings", {"players":players.duplicate(true), "starting_gold":starting_gold, "game_speed":[1.0,1.5,2.0][speed_picker.selected], "map_name":selected_map.get("name","River Crown Valley"), "victory":"Standard"})
     EconomyManager.start_match(players, starting_gold)
