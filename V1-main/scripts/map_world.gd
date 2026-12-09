@@ -183,8 +183,26 @@ func _ready() -> void:
     _noise.frequency = 0.035
     _noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
     _generate_terrain()
-    set_lighting(0.94, 1.06, 0.86, 0.012)
+    MapVisualSettings.settings_changed.connect(_on_visual_settings_changed)
+    _apply_visual_profile()
     _build_chunks()
+
+func _apply_visual_profile() -> void:
+    var profile: Dictionary = MapVisualSettings.get_profile()
+    set_lighting(
+        float(profile.get("brightness", 0.94)),
+        float(profile.get("contrast", 1.06)),
+        float(profile.get("saturation", 0.86)),
+        float(profile.get("warmth", 0.012))
+    )
+
+func _on_visual_settings_changed(
+    brightness: float,
+    contrast: float,
+    saturation: float,
+    warmth: float
+) -> void:
+    set_lighting(brightness, contrast, saturation, warmth)
 
 ## Adjust battlefield brightness, contrast, saturation, and warm/cool balance.
 ## Regrading happens only when settings change, never every frame.
