@@ -51,12 +51,34 @@ var placement_candidate_position := Vector2.ZERO
 var mine_records: Array[Dictionary] = []
 var next_mine_id := 1
 var selected_mine_id := -1
+const BARRACKS_COST := 1200
+const WORKER_TRAIN_COST := 200
+const INFANTRY_TRAIN_COST := 300
+const WORKER_TRAIN_TIME := 4.0
+const INFANTRY_TRAIN_TIME := 5.0
+var placement_kind := "mine"
+var barracks_built := false
+var barracks_marker: Button
+var barracks_uv := Vector2.ZERO
+var training_queue: Array[Dictionary] = []
+var training_time_left := 0.0
+var training_status_label: Label
+var train_worker_btn: Button
+var train_infantry_btn: Button
+var produced_units: Array[Dictionary] = []
+var next_unit_id := 1
 
 func _process(delta: float) -> void:
-    match_elapsed += delta * float(match_settings.get("game_speed", 1.0))
+    var speed := float(match_settings.get("game_speed", 1.0))
+    match_elapsed += delta * speed
     if is_instance_valid(match_clock_label):
         var total_seconds := int(match_elapsed)
         match_clock_label.text = "%02d:%02d:%02d" % [int(total_seconds / 3600), int(total_seconds / 60) % 60, total_seconds % 60]
+    if not training_queue.is_empty():
+        training_time_left -= delta * speed
+        if training_time_left <= 0.0:
+            _complete_training_unit()
+        _refresh_training_status()
 
 func _ready() -> void:
     match_settings = MapSession.get_meta("skirmish_settings", {})
@@ -219,20 +241,37 @@ func _build_interface() -> void:
     cancel_build_btn.pressed.connect(_cancel_placement_from_button)
     side_box.add_child(cancel_build_btn)
 
+    var barracks_title := Label.new()
+    barracks_title.text = "BARRACKS"
+    barracks_title.add_theme_color_override("font_color", GOLD)
+    side_box.add_child(barracks_title)
+    var build_barracks_btn := Button.new()
+    build_barracks_btn.text = "BUILD BARRACKS  •  1,200 G"
+    build_barracks_btn.custom_minimum_size = Vector2(0, 38)
+    build_barracks_btn.pressed.connect(_build_barracks)
+    side_box.add_child(build_barracks_btn)
     var units_title := Label.new()
-    units_title.text = "UNITS"
+    units_title.text = "UNIT TRAINING"
     units_title.add_theme_color_override("font_color", GOLD)
     side_box.add_child(units_title)
-    var unit_controls := HBoxContainer.new()
-    side_box.add_child(unit_controls)
-    for unit_name in ["WORKER", "INFANTRY"]:
-        var unit_button := Button.new()
-        unit_button.text = unit_name
-        unit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        unit_button.custom_minimum_size.y = 34
-        unit_button.disabled = true
-        unit_button.tooltip_text = "Unit production controls are part of the next development stage."
-        unit_controls.add_child(unit_button)
+    train_worker_btn = Button.new()
+    train_worker_btn.text = "TRAIN WORKER  •  200 G / 4s"
+    train_worker_btn.custom_minimum_size = Vector2(0, 36)
+    train_worker_btn.disabled = true
+    train_worker_btn.pressed.connect(_queue_unit.bind("worker"))
+    side_box.add_child(train_worker_btn)
+    train_infantry_btn = Button.new()
+    train_infantry_btn.text = "TRAIN INFANTRY  •  300 G / 5s"
+    train_infantry_btn.custom_minimum_size = Vector2(0, 36)
+    train_infantry_btn.disabled = true
+    train_infantry_btn.pressed.connect(_queue_unit.bind("infantry"))
+    side_box.add_child(train_infantry_btn)
+    training_status_label = Label.new()
+    training_status_label.text = "Build a Barracks to train units."
+    training_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    training_status_label.add_theme_font_size_override("font_size", 11)
+    training_status_label.add_theme_color_override("font_color", CREAM)
+    side_box.add_child(training_status_label)
 
     side_box.add_child(HSeparator.new())
     var navigation_title := Label.new()
@@ -424,6 +463,7 @@ func _build_gold_mine() -> void:
         info_label.text = "Not enough gold. A Gold Mine costs 800."
         return
     placement_mode = true
+    placement_kind = "mine"
     placement_candidate_set = false
     if is_instance_valid(placement_cancel_overlay):
         placement_cancel_overlay.visible = true
@@ -431,6 +471,27 @@ func _build_gold_mine() -> void:
         cancel_build_btn.visible = true
     _create_placement_preview()
     info_label.text = "BUILD MODE: tap a clear map location to place your mine. Tap CANCEL BUILD to exit. Pinch to zoom; drag to move."
+
+func _build_barracks() -> void:
+    if barracks_built:
+        info_label.text = "Only one Barracks is allowed."
+        return
+    if placement_mode:
+        _cancel_placement()
+        info_label.text = "Previous placement cancelled."
+        return
+    if not EconomyManager.can_afford(player_index, BARRACKS_COST):
+        info_label.text = "Not enough gold. A Barracks costs 1,200."
+        return
+    placement_mode = true
+    placement_kind = "barracks"
+    placement_candidate_set = false
+    if is_instance_valid(placement_cancel_overlay):
+        placement_cancel_overlay.visible = true
+    if is_instance_valid(cancel_build_btn):
+        cancel_build_btn.visible = true
+    _create_placement_preview()
+    info_label.text = "BARRACKS BUILD MODE: tap a clear land location twice to confirm. CANCEL BUILD to exit."
 
 func _on_map_gui_input(event: InputEvent) -> void:
     # Desktop mouse support.
@@ -524,6 +585,9 @@ func _get_touch_distance() -> float:
 func _try_place_mine_at(local_position: Vector2) -> void:
     if not placement_mode:
         return
+    if placement_kind == "barracks":
+        _try_place_barracks_at(local_position)
+        return
     if mine_records.size() >= MAX_GOLD_MINES:
         _cancel_placement()
         info_label.text = "Maximum reached: only 2 Gold Mines are allowed."
@@ -543,12 +607,117 @@ func _try_place_mine_at(local_position: Vector2) -> void:
     _place_gold_mine(local_position, display_rect)
     _cancel_placement()
 
+func _try_place_barracks_at(local_position: Vector2) -> void:
+    if barracks_built:
+        _cancel_placement()
+        info_label.text = "Only one Barracks is allowed."
+        return
+    var display_rect := _get_map_display_rect()
+    if not display_rect.has_point(local_position) or not _is_valid_mine_location(local_position, display_rect):
+        info_label.text = "Choose clear land away from other buildings."
+        _update_placement_preview(local_position)
+        return
+    if not EconomyManager.spend_gold(player_index, BARRACKS_COST):
+        _cancel_placement()
+        info_label.text = "Not enough gold. A Barracks costs 1,200."
+        return
+    barracks_uv = (local_position - display_rect.position) / display_rect.size
+    barracks_built = true
+    barracks_marker = Button.new()
+    barracks_marker.name = "BarracksMarker"
+    barracks_marker.text = "B"
+    barracks_marker.custom_minimum_size = Vector2(58, 54)
+    barracks_marker.size = Vector2(58, 54)
+    barracks_marker.focus_mode = Control.FOCUS_NONE
+    barracks_marker.add_theme_font_size_override("font_size", 18)
+    barracks_marker.add_theme_color_override("font_color", Color.WHITE)
+    var barracks_style := StyleBoxFlat.new()
+    barracks_style.bg_color = Color("#59452a")
+    barracks_style.border_color = GOLD
+    barracks_style.set_border_width_all(3)
+    barracks_style.set_corner_radius_all(7)
+    barracks_marker.add_theme_stylebox_override("normal", barracks_style)
+    barracks_marker.add_theme_stylebox_override("hover", barracks_style)
+    barracks_marker.add_theme_stylebox_override("pressed", barracks_style)
+    barracks_marker.pressed.connect(_select_barracks)
+    map_texture.add_child(barracks_marker)
+    _reposition_mine_markers()
+    _cancel_placement()
+    info_label.text = "Barracks constructed. You can now train Workers and Infantry."
+    _refresh_training_status()
+
+func _select_barracks() -> void:
+    info_label.text = "Barracks selected. Use UNIT TRAINING to produce troops."
+    _refresh_training_status()
+
+func _queue_unit(unit_type: String) -> void:
+    if not barracks_built:
+        info_label.text = "Build a Barracks first."
+        return
+    var cost := WORKER_TRAIN_COST if unit_type == "worker" else INFANTRY_TRAIN_COST
+    if not EconomyManager.spend_gold(player_index, cost):
+        info_label.text = "Not enough gold to train %s." % unit_type.capitalize()
+        return
+    var duration := WORKER_TRAIN_TIME if unit_type == "worker" else INFANTRY_TRAIN_TIME
+    training_queue.append({"type": unit_type, "duration": duration, "cost": cost})
+    if training_queue.size() == 1:
+        training_time_left = duration
+    info_label.text = "%s added to training queue." % unit_type.capitalize()
+    _refresh_training_status()
+
+func _complete_training_unit() -> void:
+    if training_queue.is_empty():
+        return
+    var order: Dictionary = training_queue.pop_front()
+    var unit_type := str(order.get("type", "worker"))
+    var unit_marker := Button.new()
+    unit_marker.name = "Unit%d" % next_unit_id
+    unit_marker.text = "W" if unit_type == "worker" else "I"
+    unit_marker.custom_minimum_size = Vector2(34, 34)
+    unit_marker.size = Vector2(34, 34)
+    unit_marker.focus_mode = Control.FOCUS_NONE
+    unit_marker.add_theme_font_size_override("font_size", 14)
+    unit_marker.add_theme_color_override("font_color", Color.WHITE)
+    var unit_style := StyleBoxFlat.new()
+    unit_style.bg_color = Color("#315b38") if unit_type == "worker" else Color("#7b3028")
+    unit_style.border_color = Color("#f0dfbd")
+    unit_style.set_border_width_all(2)
+    unit_style.set_corner_radius_all(17)
+    unit_marker.add_theme_stylebox_override("normal", unit_style)
+    unit_marker.add_theme_stylebox_override("hover", unit_style)
+    unit_marker.add_theme_stylebox_override("pressed", unit_style)
+    map_texture.add_child(unit_marker)
+    produced_units.append({"id": next_unit_id, "type": unit_type, "marker": unit_marker})
+    next_unit_id += 1
+    if not training_queue.is_empty():
+        training_time_left = float(training_queue[0].get("duration", WORKER_TRAIN_TIME))
+    info_label.text = "%s trained. Unit control will be added in the next stage." % unit_type.capitalize()
+    _reposition_mine_markers()
+    _refresh_training_status()
+
+func _refresh_training_status() -> void:
+    if is_instance_valid(train_worker_btn):
+        train_worker_btn.disabled = not barracks_built
+    if is_instance_valid(train_infantry_btn):
+        train_infantry_btn.disabled = not barracks_built
+    if not is_instance_valid(training_status_label):
+        return
+    if not barracks_built:
+        training_status_label.text = "Build a Barracks to unlock unit training."
+    elif training_queue.is_empty():
+        training_status_label.text = "Queue empty. Trained units: %d" % produced_units.size()
+    else:
+        var current := str(training_queue[0].get("type", "worker")).capitalize()
+        training_status_label.text = "Training: %s  •  %.1fs left\nQueue: %d  •  Units ready: %d" % [
+            current, maxf(training_time_left, 0.0), training_queue.size(), produced_units.size()
+        ]
+
 func _create_placement_preview() -> void:
     if is_instance_valid(placement_preview):
         placement_preview.queue_free()
     placement_preview = Button.new()
     placement_preview.name = "GoldMinePlacementPreview"
-    placement_preview.text = "MINE"
+    placement_preview.text = "BARRACKS" if placement_kind == "barracks" else "MINE"
     placement_preview.custom_minimum_size = Vector2(64, 48)
     placement_preview.size = Vector2(64, 48)
     placement_preview.focus_mode = Control.FOCUS_NONE
@@ -584,6 +753,7 @@ func _update_placement_preview(local_position: Vector2) -> void:
 
 func _cancel_placement() -> void:
     placement_mode = false
+    placement_kind = "mine"
     placement_candidate_set = false
     if is_instance_valid(placement_cancel_overlay):
         placement_cancel_overlay.visible = false
@@ -772,6 +942,17 @@ func _reposition_mine_markers() -> void:
     if not is_instance_valid(map_texture):
         return
     var display_rect := _get_map_display_rect()
+    if is_instance_valid(barracks_marker):
+        var barracks_center := display_rect.position + barracks_uv * display_rect.size
+        barracks_marker.position = barracks_center - barracks_marker.size * 0.5
+    if is_instance_valid(barracks_marker):
+        var barracks_center_for_units := display_rect.position + barracks_uv * display_rect.size
+        for unit in produced_units:
+            var unit_marker: Control = unit.get("marker")
+            if is_instance_valid(unit_marker):
+                var unit_index := int(unit.get("id", 1))
+                var offset := Vector2(42.0 + float((unit_index - 1) % 4) * 28.0, 24.0 + float(int((unit_index - 1) / 4)) * 28.0)
+                unit_marker.position = barracks_center_for_units + offset - unit_marker.size * 0.5
     for record in mine_records:
         var marker: Control = record.get("marker")
         var uv: Vector2 = record.get("uv", Vector2.ZERO)
