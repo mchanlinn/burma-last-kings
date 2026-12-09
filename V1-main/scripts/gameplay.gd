@@ -30,6 +30,8 @@ var cached_map_image: Image
 var side_collapsed := false
 var map_texture: TextureRect
 var map_view: Control
+var map_world: BLKMapWorld
+var use_isometric_world := false
 var map_zoom := 1.0
 var map_pan := Vector2.ZERO
 var map_dragging := false
@@ -166,7 +168,7 @@ func _build_interface() -> void:
     map_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
     map_texture.mouse_filter = Control.MOUSE_FILTER_STOP
     map_texture.gui_input.connect(_on_map_gui_input)
-    map_texture.resized.connect(_reposition_mine_markers)
+    map_texture.resized.connect(_on_map_texture_resized)
     map_view.add_child(map_texture)
     placement_cancel_overlay = Button.new()
     placement_cancel_overlay.text = "✕  CANCEL BUILD"
@@ -460,6 +462,20 @@ func _load_battlefield_preview() -> void:
             var parsed = JSON.parse_string(file.get_as_text())
             if parsed is Dictionary:
                 map_data = parsed
+
+    # The default skirmish battlefield now uses the isometric 200x200 world.
+    # Custom map previews remain on the legacy image path until their importer
+    # is connected to the shared map-data runtime.
+    use_isometric_world = map_data.is_empty() and path == ""
+    if use_isometric_world:
+        map_texture.texture = null
+        cached_map_image = null
+        map_world = BLKMapWorld.new()
+        map_world.name = "IsometricMapWorld"
+        map_texture.add_child(map_world)
+        _fit_map_world()
+        return
+
     if map_data.is_empty():
         var official := "res://assets/official_frontier_map.png"
         if ResourceLoader.exists(official):
@@ -475,6 +491,23 @@ func _load_battlefield_preview() -> void:
         fallback.color = Color("#465b38")
         fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
         map_texture.add_child(fallback)
+
+func _on_map_texture_resized() -> void:
+    _fit_map_world()
+    _reposition_mine_markers()
+
+func _fit_map_world() -> void:
+    if not use_isometric_world or not is_instance_valid(map_world) or not is_instance_valid(map_texture):
+        return
+    var map_size := map_texture.size
+    if map_size.x <= 0.0 or map_size.y <= 0.0:
+        return
+    var world_width := float(BLKMapData.MAP_WIDTH) * BLKMapData.TILE_WIDTH
+    var world_height := float(BLKMapData.MAP_HEIGHT) * BLKMapData.TILE_HEIGHT
+    var fit_scale := minf(map_size.x / world_width, map_size.y / world_height)
+    map_world.scale = Vector2.ONE * fit_scale
+    var world_center := Vector2(0.0, float(BLKMapData.MAP_HEIGHT - 1) * BLKMapData.TILE_HEIGHT * 0.5)
+    map_world.position = map_size * 0.5 - world_center * fit_scale
 
 func _build_gold_mine() -> void:
     if mine_records.size() >= MAX_GOLD_MINES:
