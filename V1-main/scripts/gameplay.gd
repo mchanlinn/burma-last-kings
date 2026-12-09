@@ -727,23 +727,24 @@ func _try_place_barracks_at(local_position: Vector2) -> void:
         info_label.text = "Not enough gold. A Barracks costs 1,200."
         return
     barracks_uv = (local_position - display_rect.position) / display_rect.size
+    if use_isometric_world and is_instance_valid(map_world):
+        var barracks_tile := _map_local_to_tile(local_position)
+        map_world.add_world_object("building_barracks", "barracks", barracks_tile)
     barracks_built = true
     if is_instance_valid(build_barracks_btn):
         build_barracks_btn.disabled = true
         build_barracks_btn.text = "BARRACKS BUILT"
     barracks_marker = Button.new()
     barracks_marker.name = "BarracksMarker"
-    barracks_marker.text = "B"
-    barracks_marker.custom_minimum_size = Vector2(58, 54)
-    barracks_marker.size = Vector2(58, 54)
+    barracks_marker.text = ""
+    barracks_marker.custom_minimum_size = Vector2(64, 64)
+    barracks_marker.size = Vector2(64, 64)
     barracks_marker.focus_mode = Control.FOCUS_NONE
-    barracks_marker.add_theme_font_size_override("font_size", 18)
-    barracks_marker.add_theme_color_override("font_color", Color.WHITE)
     var barracks_style := StyleBoxFlat.new()
-    barracks_style.bg_color = Color("#59452a")
-    barracks_style.border_color = GOLD
-    barracks_style.set_border_width_all(3)
-    barracks_style.set_corner_radius_all(7)
+    barracks_style.bg_color = Color(0, 0, 0, 0)
+    barracks_style.border_color = Color(0, 0, 0, 0)
+    barracks_style.set_border_width_all(0)
+    barracks_style.set_corner_radius_all(0)
     barracks_marker.add_theme_stylebox_override("normal", barracks_style)
     barracks_marker.add_theme_stylebox_override("hover", barracks_style)
     barracks_marker.add_theme_stylebox_override("pressed", barracks_style)
@@ -1107,16 +1108,24 @@ func _place_gold_mine(click_position: Vector2, display_rect: Rect2) -> void:
     )
     var mine_id := next_mine_id
     next_mine_id += 1
+    var mine_tile := _map_local_to_tile(click_position) if use_isometric_world else Vector2i(-1, -1)
+    if use_isometric_world and is_instance_valid(map_world):
+        map_world.add_world_object("building_mine_%d" % mine_id, "gold_mine", mine_tile)
 
     var marker := Button.new()
     marker.name = "GoldMineMarker%d" % mine_id
-    marker.text = "M%d" % mine_id
-    marker.custom_minimum_size = Vector2(46, 46)
-    marker.size = Vector2(46, 46)
+    marker.text = ""
+    marker.custom_minimum_size = Vector2(64, 64)
+    marker.size = Vector2(64, 64)
     marker.focus_mode = Control.FOCUS_NONE
     marker.mouse_filter = Control.MOUSE_FILTER_STOP
-    marker.add_theme_color_override("font_color", Color.WHITE)
-    marker.add_theme_font_size_override("font_size", 13)
+    var marker_style := StyleBoxFlat.new()
+    marker_style.bg_color = Color(0, 0, 0, 0)
+    marker_style.border_color = Color(0, 0, 0, 0)
+    marker_style.set_border_width_all(0)
+    marker.add_theme_stylebox_override("normal", marker_style)
+    marker.add_theme_stylebox_override("hover", marker_style)
+    marker.add_theme_stylebox_override("pressed", marker_style)
     marker.pressed.connect(_select_mine.bind(mine_id))
     map_texture.add_child(marker)
 
@@ -1149,7 +1158,7 @@ func _place_gold_mine(click_position: Vector2, display_rect: Rect2) -> void:
     mine.mine_gold_changed.connect(_on_mine_gold_changed)
     mine.mine_depleted.connect(_on_mine_depleted)
 
-    mine_records.append({"id": mine_id, "uv": uv, "marker": marker, "mine": mine, "workers": worker_badges})
+    mine_records.append({"id": mine_id, "uv": uv, "tile": mine_tile, "marker": marker, "mine": mine, "workers": worker_badges})
     _reposition_mine_markers()
     selected_mine_id = mine_id
     placement_mode = false
@@ -1182,6 +1191,8 @@ func _demolish_selected_mine() -> void:
         mine.queue_free()
     if is_instance_valid(marker):
         marker.queue_free()
+    if use_isometric_world and is_instance_valid(map_world):
+        map_world.remove_world_object("building_mine_%d" % int(record.get("id", 0)))
     var worker_badges: Array = record.get("workers", [])
     for badge in worker_badges:
         if is_instance_valid(badge):
