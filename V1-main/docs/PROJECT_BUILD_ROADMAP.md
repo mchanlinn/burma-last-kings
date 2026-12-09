@@ -87,5 +87,5 @@ Battery use cannot be eliminated. The goal is to reduce unnecessary CPU/GPU work
 - Building placement on the default isometric map snaps to tile centers and rejects out-of-bounds or non-buildable terrain.
 - Custom/unofficial image-preview maps still use the legacy image path; the shared map-schema importer and runtime conversion are not connected yet.
 - Existing mine/barracks/unit markers still use screen-normalized UV coordinates. A later gameplay migration must move these entities to persistent tile/world coordinates before adding robust pathfinding and collision.
-- The renderer uses procedural flat-color terrain at this stage; terrain atlas artwork, object sprites, shoreline details, and Stronghold-style environmental dressing remain upcoming work.
-- Godot runtime parsing, visual validation, Android FPS/RAM, thermal, and battery tests have not yet been performed.
+- The renderer now adds deterministic grass tufts, forest tree silhouettes, rock and mountain details, farm furrows, water ripples, and shoreline edge highlights inside the existing 16 x 16 chunk CanvasItems. Decorative density is deliberately sparse for mobile rendering. This is a procedural visual pass, not a finished texture atlas; authored atlas textures, polished object sprites, and runtime visual tuning remain upcoming work.
+- Godot runtime parsing and visual validation of the Terrain Graphics v1 pass have not yet been performed. Android FPS/RAM, thermal, and battery tests also remain outstanding.
