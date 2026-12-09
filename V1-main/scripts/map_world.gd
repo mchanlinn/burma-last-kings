@@ -31,6 +31,7 @@ var _object_texture: Texture2D
 var _chunks: Array[Node2D] = []
 var _object_layer: BLKMapObjectLayer
 var _occupied_building_tiles: Dictionary = {}
+var _navigation_grid: AStarGrid2D
 
 class TerrainChunk extends Node2D:
     var grid: PackedInt32Array
@@ -157,6 +158,7 @@ func _ready() -> void:
     _noise.frequency = 0.035
     _noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
     _generate_terrain()
+    _build_navigation_grid()
     MapVisualSettings.settings_changed.connect(_on_visual_settings_changed)
     _apply_visual_profile()
     _build_chunks()
@@ -261,6 +263,37 @@ func _build_chunks() -> void:
             add_child(chunk)
             _chunks.append(chunk)
 
+
+## Build one reusable navigation grid; update only cells affected by buildings.
+func _build_navigation_grid() -> void:
+    _navigation_grid = AStarGrid2D.new()
+    _navigation_grid.region = Rect2i(0, 0, BLKMapData.MAP_WIDTH, BLKMapData.MAP_HEIGHT)
+    _navigation_grid.cell_size = Vector2.ONE
+    _navigation_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+    _navigation_grid.update()
+    for y in range(BLKMapData.MAP_HEIGHT):
+        for x in range(BLKMapData.MAP_WIDTH):
+            var tile := Vector2i(x, y)
+            _navigation_grid.set_point_solid(tile, not BLKMapData.is_walkable(get_terrain(tile)))
+
+## Find an orthogonal route; an empty array means no valid route exists.
+func find_path(start_tile: Vector2i, destination_tile: Vector2i) -> Array[Vector2i]:
+    var result: Array[Vector2i] = []
+    if _navigation_grid == null:
+        return result
+    if not BLKMapData.is_inside(start_tile) or not BLKMapData.is_inside(destination_tile):
+        return result
+    if not BLKMapData.is_walkable(get_terrain(start_tile)):
+        return result
+    if not BLKMapData.is_walkable(get_terrain(destination_tile)):
+        return result
+    if _occupied_building_tiles.has(destination_tile):
+        return result
+    var raw_path: Array[Vector2i] = _navigation_grid.get_id_path(start_tile, destination_tile)
+    for tile in raw_path:
+        result.append(tile)
+    return result
+
 func can_place_building(tile: Vector2i, footprint: Vector2i = Vector2i(2, 2)) -> bool:
     for y in range(footprint.y):
         for x in range(footprint.x):
@@ -278,7 +311,10 @@ func reserve_building_footprint(object_id: String, tile: Vector2i, footprint: Ve
         return false
     for y in range(footprint.y):
         for x in range(footprint.x):
-            _occupied_building_tiles[tile + Vector2i(x, y)] = object_id
+            var cell := tile + Vector2i(x, y)
+            _occupied_building_tiles[cell] = object_id
+            if _navigation_grid != null:
+                _navigation_grid.set_point_solid(cell, true)
     return true
 
 func release_building_footprint(object_id: String) -> void:
@@ -286,6 +322,8 @@ func release_building_footprint(object_id: String) -> void:
     for cell in cells:
         if str(_occupied_building_tiles[cell]) == object_id:
             _occupied_building_tiles.erase(cell)
+            if _navigation_grid != null:
+                _navigation_grid.set_point_solid(cell, not BLKMapData.is_walkable(get_terrain(cell)))
 
 func set_selected_world_object(object_id: String) -> void:
     if is_instance_valid(_object_layer):
