@@ -78,17 +78,23 @@ func _build_interface() -> void:
     bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(bg)
 
-    var root := VBoxContainer.new()
+    # Full-screen battlefield layer with independent HUD overlays.
+    var root := Control.new()
     root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    root.add_theme_constant_override("separation", 6)
-    root.add_theme_constant_override("margin_left", 12)
-    root.add_theme_constant_override("margin_right", 12)
-    root.add_theme_constant_override("margin_top", 10)
-    root.add_theme_constant_override("margin_bottom", 10)
+    root.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(root)
 
     var top := HBoxContainer.new()
     top.add_theme_constant_override("separation", 10)
+    top.anchor_left = 0.0
+    top.anchor_right = 1.0
+    top.anchor_top = 0.0
+    top.anchor_bottom = 0.0
+    top.offset_left = 10
+    top.offset_right = -10
+    top.offset_top = 8
+    top.offset_bottom = 48
+    top.z_index = 20
     root.add_child(top)
     var faction_title := Label.new()
     var players_for_title: Array = match_settings.get("players", [])
@@ -111,14 +117,11 @@ func _build_interface() -> void:
     top.add_child(gold_label)
     _make_button(top, "MENU", _go_menu)
 
-    var middle := HBoxContainer.new()
-    middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    root.add_child(middle)
     var map_panel := PanelContainer.new()
-    map_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    map_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    map_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     map_panel.clip_contents = true
-    middle.add_child(map_panel)
+    map_panel.z_index = 0
+    root.add_child(map_panel)
     map_view = Control.new()
     map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -140,9 +143,9 @@ func _build_interface() -> void:
     placement_cancel_overlay.anchor_top = 0.0
     placement_cancel_overlay.anchor_bottom = 0.0
     placement_cancel_overlay.offset_left = 10
-    placement_cancel_overlay.offset_top = 10
+    placement_cancel_overlay.offset_top = 58
     placement_cancel_overlay.offset_right = 152
-    placement_cancel_overlay.offset_bottom = 52
+    placement_cancel_overlay.offset_bottom = 100
     placement_cancel_overlay.visible = false
     placement_cancel_overlay.z_index = 20
     placement_cancel_overlay.pressed.connect(_cancel_placement_from_button)
@@ -151,8 +154,16 @@ func _build_interface() -> void:
 
     side_panel = PanelContainer.new()
     side_panel.custom_minimum_size.x = clampf(get_viewport_rect().size.x * 0.19, 142.0, 174.0)
-    side_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    middle.add_child(side_panel)
+    side_panel.anchor_left = 1.0
+    side_panel.anchor_right = 1.0
+    side_panel.anchor_top = 0.0
+    side_panel.anchor_bottom = 1.0
+    side_panel.offset_left = -clampf(get_viewport_rect().size.x * 0.30, 190.0, 250.0)
+    side_panel.offset_right = -8
+    side_panel.offset_top = 58
+    side_panel.offset_bottom = -48
+    side_panel.z_index = 15
+    root.add_child(side_panel)
     var side_scroll := ScrollContainer.new()
     side_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -325,6 +336,15 @@ func _build_interface() -> void:
     var bottom := Label.new()
     bottom.text = "Battle session started  •  Game speed: %sx" % str(match_settings.get("game_speed", 1.0))
     bottom.add_theme_color_override("font_color", Color("#d0b47b"))
+    bottom.anchor_left = 0.0
+    bottom.anchor_right = 1.0
+    bottom.anchor_top = 1.0
+    bottom.anchor_bottom = 1.0
+    bottom.offset_left = 10
+    bottom.offset_right = -10
+    bottom.offset_top = -28
+    bottom.offset_bottom = -6
+    bottom.z_index = 20
     root.add_child(bottom)
 
     menu_reopen_btn = Button.new()
@@ -334,13 +354,14 @@ func _build_interface() -> void:
     menu_reopen_btn.anchor_right = 1.0
     menu_reopen_btn.anchor_top = 0.5
     menu_reopen_btn.anchor_bottom = 0.5
-    menu_reopen_btn.offset_left = -40
+    menu_reopen_btn.offset_left = -44
     menu_reopen_btn.offset_right = -4
     menu_reopen_btn.offset_top = -24
     menu_reopen_btn.offset_bottom = 24
     menu_reopen_btn.visible = false
+    menu_reopen_btn.z_index = 25
     menu_reopen_btn.pressed.connect(_toggle_command_menu)
-    add_child(menu_reopen_btn)
+    root.add_child(menu_reopen_btn)
 
 func _cancel_placement_from_button() -> void:
     _cancel_placement()
@@ -396,7 +417,7 @@ func _build_gold_mine() -> void:
     if is_instance_valid(cancel_build_btn):
         cancel_build_btn.visible = true
     _create_placement_preview()
-    info_label.text = "TOUCH BUILD: Tap a clear spot on the map to build. Tap BUILD GOLD MINE again or press Esc to cancel. Pinch with two fingers to zoom; drag with one finger to move the map."
+    info_label.text = "BUILD MODE: tap a clear map location to place your mine. Tap CANCEL BUILD to exit. Pinch to zoom; drag to move."
 
 func _on_map_gui_input(event: InputEvent) -> void:
     # Desktop mouse support.
