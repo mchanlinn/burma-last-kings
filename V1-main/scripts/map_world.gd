@@ -30,6 +30,7 @@ var _atlas_texture: Texture2D
 var _object_texture: Texture2D
 var _chunks: Array[Node2D] = []
 var _object_layer: BLKMapObjectLayer
+var _occupied_building_tiles: Dictionary = {}
 
 class TerrainChunk extends Node2D:
     var grid: PackedInt32Array
@@ -259,6 +260,36 @@ func _build_chunks() -> void:
             chunk.position = BLKMapData.tile_to_world(Vector2i(start_x, start_y))
             add_child(chunk)
             _chunks.append(chunk)
+
+func can_place_building(tile: Vector2i, footprint: Vector2i = Vector2i(2, 2)) -> bool:
+    for y in range(footprint.y):
+        for x in range(footprint.x):
+            var cell := tile + Vector2i(x, y)
+            if not BLKMapData.is_inside(cell):
+                return false
+            if not BLKMapData.is_buildable(get_terrain(cell)):
+                return false
+            if _occupied_building_tiles.has(cell):
+                return false
+    return true
+
+func reserve_building_footprint(object_id: String, tile: Vector2i, footprint: Vector2i = Vector2i(2, 2)) -> bool:
+    if not can_place_building(tile, footprint):
+        return false
+    for y in range(footprint.y):
+        for x in range(footprint.x):
+            _occupied_building_tiles[tile + Vector2i(x, y)] = object_id
+    return true
+
+func release_building_footprint(object_id: String) -> void:
+    var cells: Array = _occupied_building_tiles.keys()
+    for cell in cells:
+        if str(_occupied_building_tiles[cell]) == object_id:
+            _occupied_building_tiles.erase(cell)
+
+func set_selected_world_object(object_id: String) -> void:
+    if is_instance_valid(_object_layer):
+        _object_layer.set_selected_object(object_id)
 
 func add_world_object(object_id: String, kind: String, tile: Vector2i) -> bool:
     if not BLKMapData.is_inside(tile) or not is_instance_valid(_object_layer):
