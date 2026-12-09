@@ -523,6 +523,8 @@ func _play_game() -> void:
     MapSession.selected_path = str(selected_map.get("path", ""))
     MapSession.selected_map_id = str(selected_map.get("id", "unofficial" if MapSession.selected_path != "" else "river_crown_valley"))
     MapSession.selected_map_data = selected_map.get("map_data", {}).duplicate(true)
+    if MapSession.selected_map_id == "river_crown_valley":
+        MapSession.selected_map_data["preview"] = "res://assets/official_frontier_map.png"
     var starting_gold: int = [10000, 20000, 40000][gold_picker.selected]
     MapSession.set_meta("skirmish_settings", {"players":players.duplicate(true), "starting_gold":starting_gold, "game_speed":[1.0,1.5,2.0][speed_picker.selected], "map_name":selected_map.get("name","River Crown Valley"), "victory":"Standard"})
     EconomyManager.start_match(players, starting_gold)
