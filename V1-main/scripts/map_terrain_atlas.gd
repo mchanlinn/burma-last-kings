@@ -63,3 +63,61 @@ static func _base_color(terrain: int, variant: int) -> Color:
             return Color("#777566") if variant == 0 else Color("#817d6c")
         _:
             return Color("#718b4c") if variant == 0 else Color("#668044")
+
+
+const OBJECT_CELL_SIZE := Vector2i(32, 32)
+const OBJECT_COUNT := 3
+
+static func create_object_texture() -> ImageTexture:
+    var image := Image.create(OBJECT_CELL_SIZE.x * OBJECT_COUNT, OBJECT_CELL_SIZE.y, false, Image.FORMAT_RGBA8)
+    _paint_tree(image, 0)
+    _paint_rock(image, OBJECT_CELL_SIZE.x)
+    _paint_mountain(image, OBJECT_CELL_SIZE.x * 2)
+    return ImageTexture.create_from_image(image)
+
+static func get_object_region(object_index: int) -> Rect2:
+    return Rect2(posmod(object_index, OBJECT_COUNT) * OBJECT_CELL_SIZE.x, 0, OBJECT_CELL_SIZE.x, OBJECT_CELL_SIZE.y)
+
+static func _paint_tree(image: Image, origin_x: int) -> void:
+    for y in range(8, 30):
+        for x in range(5, 27):
+            var dx := float(x) - 16.0
+            var dy := float(y) - 15.0
+            var canopy := (dx * dx) / 100.0 + (dy * dy) / 64.0 <= 1.0
+            if canopy:
+                var shade := posmod(x * 7 + y * 11, 5)
+                var color := Color("#345b38")
+                if shade == 0:
+                    color = Color("#66874b")
+                elif shade == 1:
+                    color = Color("#4e7542")
+                image.set_pixel(origin_x + x, y, color)
+    for y in range(20, 30):
+        for x in range(14, 18):
+            image.set_pixel(origin_x + x, y, Color("#765033"))
+    image.set_pixel(origin_x + 12, 10, Color("#83a35a"))
+    image.set_pixel(origin_x + 19, 13, Color("#789750"))
+
+static func _paint_rock(image: Image, origin_x: int) -> void:
+    for y in range(13, 27):
+        for x in range(5, 28):
+            var dx := (float(x) - 16.0) / 11.0
+            var dy := (float(y) - 20.0) / 7.0
+            if dx * dx + dy * dy <= 1.0:
+                var color := Color("#777568")
+                if y < 19 and x < 18:
+                    color = Color("#aaa28d")
+                elif posmod(x + y, 4) == 0:
+                    color = Color("#625f55")
+                image.set_pixel(origin_x + x, y, color)
+
+static func _paint_mountain(image: Image, origin_x: int) -> void:
+    for y in range(5, 29):
+        var half_width := int(float(y - 5) * 0.52)
+        for x in range(16 - half_width, 17 + half_width):
+            var color := Color("#626257")
+            if y < 12 and x < 16:
+                color = Color("#c8c1a8")
+            elif x < 16:
+                color = Color("#8b8777")
+            image.set_pixel(origin_x + x, y, color)
