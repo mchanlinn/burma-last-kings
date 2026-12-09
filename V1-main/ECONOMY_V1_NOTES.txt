@@ -22,3 +22,12 @@ Balance and design notes:
 Testing:
 - Changes are committed to the official repository under V1-main.
 - This environment does not have the Godot executable installed, so the project still needs to be opened and run in Godot 4.7 on the target device.
+
+Full-screen battlefield UI update:
+- Gameplay map now fills the entire screen behind the HUD.
+- Top resource/timer/menu row is anchored as an overlay.
+- Command panel floats on the right side over the battlefield and can be collapsed.
+- Match status is anchored at the bottom as an overlay.
+- Build-cancel control is positioned below the top HUD.
+- Existing touch pinch zoom, one-finger map drag, mine placement, selection, and minimap remain in the gameplay scene.
+- Layout is authored for mobile screens; visual/runtime validation on an Android device is still required.
