@@ -726,7 +726,7 @@ func _refresh_unit_selection() -> void:
                     if int(unit.get("id", -1)) == unit_id:
                         selected_types.append(str(unit.get("type", "unit")).capitalize())
                         break
-            selected_units_label.text = "Selected: %d\\n%s\\nTap open ground to move." % [selected_unit_ids.size(), ", ".join(selected_types)]
+            selected_units_label.text = "Selected: %d\n%s\nTap open ground to move." % [selected_unit_ids.size(), ", ".join(selected_types)]
     for unit in produced_units:
         var marker: Button = unit.get("marker")
         if not is_instance_valid(marker):
@@ -851,7 +851,7 @@ func _complete_training_unit() -> void:
     _refresh_unit_selection()
     if not training_queue.is_empty():
         training_time_left = float(training_queue[0].get("duration", WORKER_TRAIN_TIME))
-    info_label.text = "%s trained. Unit control will be added in the next stage." % unit_type.capitalize()
+    info_label.text = "%s trained. Tap the unit to select it, then tap open ground to move." % unit_type.capitalize()
     _reposition_mine_markers()
     _refresh_training_status()
 
