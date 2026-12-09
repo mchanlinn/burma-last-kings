@@ -1306,10 +1306,12 @@ func _refresh_selection() -> void:
             var mine: Node = item.get("mine")
             var is_depleted := not is_instance_valid(mine) or int(mine.remaining_gold) <= 0
             var style := StyleBoxFlat.new()
-            style.bg_color = Color("#454545") if is_depleted else (Color("#72501f") if int(item.get("id", -1)) == selected_mine_id else Color("#49351d"))
-            style.border_color = Color("#fff0a8") if int(item.get("id", -1)) == selected_mine_id else GOLD
-            style.set_border_width_all(3 if int(item.get("id", -1)) == selected_mine_id else 2)
-            style.set_corner_radius_all(23)
+            # The world layer draws the actual mine sprite. This button is only
+            # an invisible hit target so it does not cover the building art.
+            style.bg_color = Color(0, 0, 0, 0)
+            style.border_color = Color(0, 0, 0, 0)
+            style.set_border_width_all(0)
+            style.set_corner_radius_all(0)
             marker.add_theme_stylebox_override("normal", style)
             marker.add_theme_stylebox_override("hover", style)
             marker.add_theme_stylebox_override("pressed", style)
@@ -1318,7 +1320,7 @@ func _refresh_selection() -> void:
                 if is_instance_valid(badge):
                     badge.visible = not is_depleted and worker_badges.find(badge) < int(mine.assigned_workers)
             if is_depleted:
-                marker.text = "M%d\n0" % int(item.get("id", 0))
+                marker.text = ""
 
 func _on_mine_gold_changed(_remaining_gold: int) -> void:
     _refresh_mines()
