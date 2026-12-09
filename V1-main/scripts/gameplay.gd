@@ -509,6 +509,19 @@ func _fit_map_world() -> void:
     var world_center := Vector2(0.0, float(BLKMapData.MAP_HEIGHT - 1) * BLKMapData.TILE_HEIGHT * 0.5)
     map_world.position = map_size * 0.5 - world_center * fit_scale
 
+func _map_local_to_tile(local_position: Vector2) -> Vector2i:
+    if not is_instance_valid(map_world) or map_world.scale.x <= 0.0:
+        return Vector2i(-1, -1)
+    var world_position := (local_position - map_world.position) / map_world.scale.x
+    return BLKMapData.world_to_tile(world_position)
+
+func _snap_to_isometric_tile(local_position: Vector2) -> Vector2:
+    var tile := _map_local_to_tile(local_position)
+    if not BLKMapData.is_inside(tile):
+        return local_position
+    var world_position := BLKMapData.tile_to_world(tile)
+    return map_world.position + world_position * map_world.scale.x
+
 func _build_gold_mine() -> void:
     if mine_records.size() >= MAX_GOLD_MINES:
         _cancel_placement()
@@ -666,6 +679,8 @@ func _get_touch_distance() -> float:
 func _try_place_mine_at(local_position: Vector2) -> void:
     if not placement_mode:
         return
+    if use_isometric_world:
+        local_position = _snap_to_isometric_tile(local_position)
     if placement_kind == "barracks":
         _try_place_barracks_at(local_position)
         return
@@ -689,6 +704,8 @@ func _try_place_mine_at(local_position: Vector2) -> void:
     _cancel_placement()
 
 func _try_place_barracks_at(local_position: Vector2) -> void:
+    if use_isometric_world:
+        local_position = _snap_to_isometric_tile(local_position)
     if barracks_built:
         _cancel_placement()
         info_label.text = "Only one Barracks is allowed."
@@ -943,6 +960,8 @@ func _set_placement_preview_valid(is_valid: bool) -> void:
 func _update_placement_preview(local_position: Vector2) -> void:
     if not is_instance_valid(placement_preview):
         return
+    if use_isometric_world:
+        local_position = _snap_to_isometric_tile(local_position)
     var display_rect := _get_map_display_rect()
     var inside_map := display_rect.has_point(local_position)
     var valid_location := inside_map and _is_valid_mine_location(local_position, display_rect)
@@ -1004,9 +1023,16 @@ func _get_map_display_rect() -> Rect2:
     return Rect2((map_texture.size - drawn_size) * 0.5, drawn_size)
 
 func _is_valid_mine_location(click_position: Vector2, display_rect: Rect2) -> bool:
-    # Keep the complete mine footprint inside the map. Sample a small footprint
-    # from the original PNG to reject water, dark forest canopy, and grey rock.
+    if use_isometric_world:
+        var tile := _map_local_to_tile(click_position)
+        if not BLKMapData.is_inside(tile):
+            return false
+        if not BLKMapData.is_buildable(map_world.get_terrain(tile)):
+            return false
+    # Keep the complete legacy-image building footprint inside its map bounds.
     var edge_margin := 38.0
+    if use_isometric_world:
+        edge_margin = 0.0
     if click_position.x < display_rect.position.x + edge_margin or click_position.y < display_rect.position.y + edge_margin:
         return false
     if click_position.x > display_rect.end.x - edge_margin or click_position.y > display_rect.end.y - edge_margin:
