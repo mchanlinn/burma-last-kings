@@ -21,7 +21,29 @@ func add_object(object_id: String, kind: String, tile: Vector2i) -> void:
         "id": object_id,
         "kind": kind,
         "tile": tile,
-        "depth": tile.x + tile.y
+        "world_position": BLKMapData.tile_to_world(tile),
+        "depth": float(tile.x + tile.y)
+    })
+    _sort_objects()
+    queue_redraw()
+
+func update_object_world_position(object_id: String, world_position: Vector2) -> void:
+    for i in range(_objects.size()):
+        if str(_objects[i].get("id", "")) == object_id:
+            _objects[i]["world_position"] = world_position
+            _objects[i]["depth"] = world_position.y / (BLKMapData.TILE_HEIGHT * 0.5)
+            _sort_objects()
+            queue_redraw()
+            return
+
+func add_object_at_world(object_id: String, kind: String, world_position: Vector2) -> void:
+    remove_object(object_id, false)
+    _objects.append({
+        "id": object_id,
+        "kind": kind,
+        "tile": BLKMapData.world_to_tile(world_position),
+        "world_position": world_position,
+        "depth": world_position.y / (BLKMapData.TILE_HEIGHT * 0.5)
     })
     _sort_objects()
     queue_redraw()
@@ -37,8 +59,8 @@ func _sort_objects() -> void:
     _objects.sort_custom(_is_in_front_of)
 
 func _is_in_front_of(a: Dictionary, b: Dictionary) -> bool:
-    var depth_a := int(a.get("depth", 0))
-    var depth_b := int(b.get("depth", 0))
+    var depth_a := float(a.get("depth", 0.0))
+    var depth_b := float(b.get("depth", 0.0))
     if depth_a == depth_b:
         var tile_a: Vector2i = a.get("tile", Vector2i.ZERO)
         var tile_b: Vector2i = b.get("tile", Vector2i.ZERO)
@@ -51,7 +73,7 @@ func _draw() -> void:
 
     for record in _objects:
         var tile: Vector2i = record.get("tile", Vector2i.ZERO)
-        var center := BLKMapData.tile_to_world(tile)
+        var center: Vector2 = record.get("world_position", BLKMapData.tile_to_world(tile))
         var kind := str(record.get("kind", "tree"))
         var variation := posmod(tile.x * 13 + tile.y * 29, 3)
         var region_index := BLKTerrainAtlas.OBJECT_TREE
@@ -77,6 +99,9 @@ func _draw() -> void:
             "pagoda":
                 region_index = BLKTerrainAtlas.OBJECT_PAGODA
                 destination = Rect2(center + Vector2(-32, -60), Vector2(64, 64))
+            "worker", "infantry":
+                _draw_unit_token(center, kind)
+                continue
             _:
                 continue
 
@@ -91,3 +116,13 @@ func _draw() -> void:
 
 func get_object_count() -> int:
     return _objects.size()
+
+func _draw_unit_token(center: Vector2, kind: String) -> void:
+    var body_color := Color("#d5c18e") if kind == "worker" else Color("#a94b3b")
+    draw_ellipse(center + Vector2(0, -2), Vector2(5.5, 2.5), Color(0.08, 0.09, 0.07, 0.55))
+    draw_circle(center + Vector2(0, -10), 3.2, Color("#d6ad7c"))
+    draw_rect(Rect2(center + Vector2(-3.5, -8), Vector2(7, 8)), body_color)
+    draw_line(center + Vector2(-2, 0), center + Vector2(-3, 4), Color("#40352c"), 1.5)
+    draw_line(center + Vector2(2, 0), center + Vector2(3, 4), Color("#40352c"), 1.5)
+    if kind == "infantry":
+        draw_line(center + Vector2(-5, -7), center + Vector2(5, -7), Color("#d5b36a"), 1.5)
