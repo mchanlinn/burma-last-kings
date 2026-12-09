@@ -134,3 +134,12 @@ Battery use cannot be eliminated. The goal is to reduce unnecessary CPU/GPU work
 - Camera pan clamping now uses the actual isometric map bounds rather than the full TextureRect, reducing exposed outside-map space.
 - Added a dark neutral battlefield backdrop behind transparent map areas.
 - Remaining: verify touch pan/pinch behavior after viewport resizing, test all screen aspect ratios, and tune default zoom on Android hardware.
+
+## Dimetric Projection & Map Size Standards (v1)
+- The terrain grid uses a fixed 2:1 tile ratio (32 x 16 world pixels); the extra gameplay Y-axis pitch compression was removed.
+- Camera orientation remains fixed; no camera rotation input is exposed. Zoom and pan remain supported.
+- Camera fitting now uses the full projected diamond extents and a cover scale so the battlefield is not reduced to a small centered diamond inside the viewport.
+- Pan bounds are calculated from map dimensions and tile geometry rather than fixed 200 x 200 pixel literals.
+- Added a central map-size preset catalogue: Tiny 120, Small 144, Medium 168, Normal 200, Large 220, Giant 240, Ludicrous 480.
+- Important: the preset catalogue is currently a shared specification/API foundation. Runtime map resizing, spawn-count generation, map-picker controls, and 480 x 480 profiling are not yet wired; current generated Frontier Stronghold remains 200 x 200 until that integration pass.
+- Validation still required in Godot 4.7.2: projection/picking alignment, map-edge pan clamp, zoom, and all aspect ratios.
