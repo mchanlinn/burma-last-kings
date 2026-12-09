@@ -118,3 +118,11 @@ Battery use cannot be eliminated. The goal is to reduce unnecessary CPU/GPU work
 - Worker and Infantry movement speeds are independently configurable in gameplay constants.
 - Camera viewport remains clipped; zoom and pan remain constrained by the existing map viewport clamp.
 - Validation still required in Godot 4.7.2 on-device: camera framing at all zoom levels, pinch gestures, tile picking, building placement, and unit movement at map edges.
+
+## Unit Pathfinding & Terrain Navigation (v1)
+- Added a reusable AStarGrid2D navigation grid for the 200 x 200 isometric map.
+- Water and mountain terrain are marked non-traversable; orthogonal routes prevent diagonal corner-cutting.
+- Building footprints become navigation obstacles when reserved and are restored to terrain walkability when released.
+- Unit move orders request a tile route and animate through route waypoints rather than travelling in a straight line through blocked terrain.
+- Worker and Infantry retain separate movement-speed constants; route segments use linear interpolation.
+- Remaining: dynamic unit-to-unit avoidance, crowd separation, route recalculation when obstacles change during movement, and Godot/Android runtime profiling.
