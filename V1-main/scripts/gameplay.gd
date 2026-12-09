@@ -871,17 +871,66 @@ func _handle_unit_move_tap(local_position: Vector2) -> void:
                 var old_tween: Tween = unit_move_tweens[unit_id]
                 if is_instance_valid(old_tween) and old_tween.is_running():
                     old_tween.kill()
-            var distance := start_uv.distance_to(target_uv) * maxf(display_rect.size.x, display_rect.size.y)
             var unit_type := str(unit.get("type", "unit"))
             var move_speed := WORKER_MOVE_SPEED if unit_type == "worker" else INFANTRY_MOVE_SPEED if unit_type == "infantry" else DEFAULT_MOVE_SPEED
-            var duration := clampf(distance / move_speed, 0.2, 12.0)
-            var move_tween := create_tween()
-            var mover := move_tween.tween_method(Callable(self, "_set_unit_uv").bind(unit_id), start_uv, target_uv, duration)
-            mover.set_trans(Tween.TRANS_SINE)
-            mover.set_ease(Tween.EASE_IN_OUT)
-            unit_move_tweens[unit_id] = move_tween
+            var start_local := display_rect.position + start_uv * display_rect.size
+            var target_local := display_rect.position + target_uv * display_rect.size
+            var start_tile := _map_local_to_tile(start_local)
+            var target_tile := _map_local_to_tile(target_local)
+            var route: Array[Vector2i] = map_world.find_path(start_tile, target_tile) if use_isometric_world and is_instance_valid(map_world) else []
+            if route.is_empty():
+                info_label.text = "Move order rejected: no walkable route to destination."
+                continue
+            var move_tween := _create_unit_path_tween(unit_id, route, start_uv, target_uv, move_speed, display_rect)
+            if move_tween != null:
+                unit_move_tweens[unit_id] = move_tween
             break
     info_label.text = "Move order issued to %d unit(s)." % selected_count
+
+
+func _create_unit_path_tween(
+    unit_id: int,
+    route: Array[Vector2i],
+    start_uv: Vector2,
+    target_uv: Vector2,
+    move_speed: float,
+    display_rect: Rect2
+) -> Tween:
+    if route.is_empty() or not is_instance_valid(map_world):
+        return null
+    var move_tween := create_tween()
+    var current_uv := start_uv
+    var screen_scale := maxf(display_rect.size.x, display_rect.size.y)
+    for route_index in range(1, route.size()):
+        var world_position := BLKMapData.tile_to_world(route[route_index])
+        var local_position := map_world.position + Vector2(
+            world_position.x * map_world.scale.x,
+            world_position.y * map_world.scale.y
+        )
+        var waypoint_uv := (local_position - display_rect.position) / display_rect.size
+        var segment_distance := current_uv.distance_to(waypoint_uv) * screen_scale
+        var segment_duration := clampf(segment_distance / maxf(move_speed, 1.0), 0.08, 12.0)
+        var segment := move_tween.tween_method(
+            Callable(self, "_set_unit_uv").bind(unit_id),
+            current_uv,
+            waypoint_uv,
+            segment_duration
+        )
+        segment.set_trans(Tween.TRANS_LINEAR)
+        segment.set_ease(Tween.EASE_IN_OUT)
+        current_uv = waypoint_uv
+    var final_distance := current_uv.distance_to(target_uv) * screen_scale
+    if final_distance > 1.0:
+        var final_duration := clampf(final_distance / maxf(move_speed, 1.0), 0.08, 12.0)
+        var final_segment := move_tween.tween_method(
+            Callable(self, "_set_unit_uv").bind(unit_id),
+            current_uv,
+            target_uv,
+            final_duration
+        )
+        final_segment.set_trans(Tween.TRANS_LINEAR)
+        final_segment.set_ease(Tween.EASE_IN_OUT)
+    return move_tween
 
 func _set_unit_uv(unit_uv: Vector2, unit_id: int) -> void:
     for unit in produced_units:
