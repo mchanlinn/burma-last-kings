@@ -31,3 +31,12 @@ Full-screen battlefield UI update:
 - Build-cancel control is positioned below the top HUD.
 - Existing touch pinch zoom, one-finger map drag, mine placement, selection, and minimap remain in the gameplay scene.
 - Layout is authored for mobile screens; visual/runtime validation on an Android device is still required.
+
+Barracks and Unit Production V1:
+- Barracks construction costs 1,200 gold; one Barracks per match.
+- Barracks placement uses the same clear-land validation as Gold Mine placement and maintains spacing from mines and the Barracks.
+- Worker training costs 200 gold and takes 4 seconds.
+- Infantry training costs 300 gold and takes 5 seconds.
+- Training uses a single sequential queue; production time scales with match game speed.
+- Completed units appear as compact map markers near the Barracks. Unit selection, movement, combat, and worker task assignment are planned for later stages.
+- Godot runtime validation on Android is still required.
