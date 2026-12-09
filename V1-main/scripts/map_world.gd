@@ -266,6 +266,14 @@ func add_world_object(object_id: String, kind: String, tile: Vector2i) -> bool:
     _object_layer.add_object(object_id, kind, tile)
     return true
 
+func add_world_object_at_position(object_id: String, kind: String, world_position: Vector2) -> void:
+    if is_instance_valid(_object_layer):
+        _object_layer.add_object_at_world(object_id, kind, world_position)
+
+func update_world_object_position(object_id: String, world_position: Vector2) -> void:
+    if is_instance_valid(_object_layer):
+        _object_layer.update_object_world_position(object_id, world_position)
+
 func remove_world_object(object_id: String) -> void:
     if is_instance_valid(_object_layer):
         _object_layer.remove_object(object_id)
