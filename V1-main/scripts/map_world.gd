@@ -153,8 +153,21 @@ class TerrainChunk extends Node2D:
     func _offset(x: int, y: int, modulus: int) -> float:
         return float(_hash(x, y, modulus)) - float(modulus - 1) * 0.5
 
+func _draw() -> void:
+    # A restrained perimeter makes the playable diamond easy to read.
+    var boundary := PackedVector2Array([
+        Vector2(0.0, -8.0),
+        Vector2(3200.0, 1592.0),
+        Vector2(0.0, 3192.0),
+        Vector2(-3200.0, 1592.0),
+        Vector2(0.0, -8.0)
+    ])
+    draw_polyline(boundary, Color("#17140f"), 5.0, true)
+    draw_polyline(boundary, Color("#c6a56a", 0.88), 1.6, true)
+
 func _ready() -> void:
     _noise.seed = MAP_SEED
+    queue_redraw()
     _noise.frequency = 0.035
     _noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
     _generate_terrain()
