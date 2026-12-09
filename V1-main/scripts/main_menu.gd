@@ -149,22 +149,120 @@ func _show_multiplayer() -> void:
 func _show_settings() -> void:
     _clear_content()
     _add_heading("SETTINGS")
+
     var music_label := Label.new()
     music_label.text = "MUSIC VOLUME"
     music_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     content.add_child(music_label)
     var music_slider := HSlider.new()
-    music_slider.min_value = 0
-    music_slider.max_value = 1
+    music_slider.min_value = 0.0
+    music_slider.max_value = 1.0
     music_slider.step = 0.05
     music_slider.value = 0.7
-    music_slider.value_changed.connect(func(v): if is_instance_valid(music_player): music_player.volume_db = linear_to_db(maxf(v, 0.001)))
+    music_slider.value_changed.connect(func(v: float):
+        if is_instance_valid(music_player):
+            music_player.volume_db = linear_to_db(maxf(v, 0.001))
+    )
     content.add_child(music_slider)
+
+    var visual_heading := Label.new()
+    visual_heading.text = "BATTLEFIELD VISUALS"
+    visual_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    visual_heading.add_theme_font_size_override("font_size", 18)
+    visual_heading.add_theme_color_override("font_color", Color(1.0, 0.82, 0.34))
+    content.add_child(visual_heading)
+
+    var preset_label := Label.new()
+    preset_label.text = "LIGHTING PRESET"
+    preset_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    content.add_child(preset_label)
+
+    var preset_picker := OptionButton.new()
+    preset_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    preset_picker.add_item("Classic RTS")
+    preset_picker.set_item_metadata(0, "classic_rts")
+    preset_picker.add_item("Overcast")
+    preset_picker.set_item_metadata(1, "overcast")
+    preset_picker.add_item("Warm Daylight")
+    preset_picker.set_item_metadata(2, "warm_daylight")
+    var current_profile: Dictionary = MapVisualSettings.get_profile()
+    var current_preset := str(current_profile.get("preset", "classic_rts"))
+    for item_index in range(preset_picker.item_count):
+        if str(preset_picker.get_item_metadata(item_index)) == current_preset:
+            preset_picker.select(item_index)
+            break
+    preset_picker.item_selected.connect(func(index: int):
+        var preset_id := str(preset_picker.get_item_metadata(index))
+        MapVisualSettings.apply_preset(preset_id)
+        _show_settings()
+    )
+    content.add_child(preset_picker)
+
+    _add_visual_slider("BRIGHTNESS", 0.70, 1.20, 0.01, "brightness")
+    _add_visual_slider("CONTRAST", 0.80, 1.30, 0.01, "contrast")
+    _add_visual_slider("SATURATION", 0.00, 1.25, 0.01, "saturation")
+    _add_visual_slider("WARM / COOL", -0.08, 0.08, 0.002, "warmth")
+
     var fullscreen := CheckButton.new()
     fullscreen.text = "FULLSCREEN"
-    fullscreen.toggled.connect(func(enabled): get_window().mode = Window.MODE_FULLSCREEN if enabled else Window.MODE_WINDOWED)
+    fullscreen.toggled.connect(func(enabled: bool):
+        get_window().mode = Window.MODE_FULLSCREEN if enabled else Window.MODE_WINDOWED
+    )
     content.add_child(fullscreen)
     _add_back_button()
+
+func _add_visual_slider(
+    label_text: String,
+    min_value: float,
+    max_value: float,
+    step_value: float,
+    profile_key: String
+) -> void:
+    var profile: Dictionary = MapVisualSettings.get_profile()
+    var current_value := float(profile.get(profile_key, 1.0))
+
+    var heading_row := HBoxContainer.new()
+    heading_row.add_theme_constant_override("separation", 6)
+    content.add_child(heading_row)
+
+    var value_label := Label.new()
+    value_label.text = label_text
+    value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    value_label.add_theme_color_override("font_color", Color(0.94, 0.86, 0.73))
+    heading_row.add_child(value_label)
+
+    var number_label := Label.new()
+    number_label.text = "%.2f" % current_value
+    number_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    number_label.custom_minimum_size.x = 48
+    number_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.34))
+    heading_row.add_child(number_label)
+
+    var slider := HSlider.new()
+    slider.min_value = min_value
+    slider.max_value = max_value
+    slider.step = step_value
+    slider.value = current_value
+    slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    slider.value_changed.connect(func(value: float):
+        var latest: Dictionary = MapVisualSettings.get_profile()
+        var brightness := float(latest.get("brightness", 0.94))
+        var contrast := float(latest.get("contrast", 1.06))
+        var saturation := float(latest.get("saturation", 0.86))
+        var warmth := float(latest.get("warmth", 0.012))
+        match profile_key:
+            "brightness":
+                brightness = value
+            "contrast":
+                contrast = value
+            "saturation":
+                saturation = value
+            "warmth":
+                warmth = value
+        MapVisualSettings.set_adjustments(brightness, contrast, saturation, warmth)
+        number_label.text = "%.2f" % value
+    )
+    content.add_child(slider)
 
 func _show_mods() -> void:
     _clear_content()
