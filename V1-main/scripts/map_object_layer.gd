@@ -76,6 +76,7 @@ func _draw() -> void:
     if _atlas == null:
         return
 
+    var visible_world := _get_visible_world_rect()
     for record in _objects:
         var tile: Vector2i = record.get("tile", Vector2i.ZERO)
         var center: Vector2 = record.get("world_position", BLKMapData.tile_to_world(tile))
@@ -105,10 +106,16 @@ func _draw() -> void:
                 region_index = BLKTerrainAtlas.OBJECT_PAGODA
                 destination = Rect2(center + Vector2(-32, -60), Vector2(64, 64))
             "worker", "infantry":
-                _draw_unit_token(center, kind)
+                if visible_world.has_point(center):
+                    _draw_unit_token(center, kind)
+                    if str(record.get("id", "")) == _selected_object_id:
+                        _draw_selection_ring(center, kind)
                 continue
             _:
                 continue
+
+        if not visible_world.intersects(destination):
+            continue
 
         draw_texture_rect_region(
             _atlas,
@@ -145,3 +152,16 @@ func _draw_selection_ring(center: Vector2, kind: String) -> void:
         points.append(center + Vector2(cos(angle) * radius.x, sin(angle) * radius.y))
     for i in range(points.size() - 1):
         draw_line(points[i], points[i + 1], Color("#ffe08a"), 1.7, true)
+
+func _get_visible_world_rect() -> Rect2:
+    var inverse := get_global_transform_with_canvas().affine_inverse()
+    var screen := get_viewport_rect()
+    var p1 := inverse * screen.position
+    var p2 := inverse * (screen.position + Vector2(screen.size.x, 0))
+    var p3 := inverse * (screen.position + Vector2(0, screen.size.y))
+    var p4 := inverse * screen.end
+    var min_x := minf(minf(p1.x, p2.x), minf(p3.x, p4.x)) - 80.0
+    var min_y := minf(minf(p1.y, p2.y), minf(p3.y, p4.y)) - 80.0
+    var max_x := maxf(maxf(p1.x, p2.x), maxf(p3.x, p4.x)) + 80.0
+    var max_y := maxf(maxf(p1.y, p2.y), maxf(p3.y, p4.y)) + 80.0
+    return Rect2(Vector2(min_x, min_y), Vector2(max_x - min_x, max_y - min_y))
