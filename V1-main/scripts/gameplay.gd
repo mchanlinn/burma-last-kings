@@ -117,14 +117,15 @@ func _build_interface() -> void:
     top.add_child(gold_label)
     _make_button(top, "MENU", _go_menu)
 
-    var map_panel := PanelContainer.new()
+    # A plain Control avoids PanelContainer's theme background/margins painting
+    # a dark rectangle over the full-screen battlefield.
+    var map_panel := Control.new()
     map_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     map_panel.clip_contents = true
     map_panel.z_index = 0
     root.add_child(map_panel)
     map_view = Control.new()
-    map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    map_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     map_view.clip_contents = true
     map_panel.add_child(map_view)
     map_texture = TextureRect.new()
@@ -326,11 +327,6 @@ func _build_interface() -> void:
         group_btn.tooltip_text = "Control Group %d (unit grouping coming soon)" % group_index
         group_btn.disabled = true
         groups_row.add_child(group_btn)
-    var collapse_btn := Button.new()
-    collapse_btn.text = "‹  HIDE COMMAND MENU"
-    collapse_btn.custom_minimum_size.y = 32
-    collapse_btn.pressed.connect(_toggle_command_menu)
-    side_box.add_child(collapse_btn)
     side_box.add_spacer(false)
 
     var bottom := Label.new()
@@ -347,32 +343,49 @@ func _build_interface() -> void:
     bottom.z_index = 20
     root.add_child(bottom)
 
+    # One edge tab stays vertically centered and moves to the panel edge.
     menu_reopen_btn = Button.new()
-    menu_reopen_btn.text = "›"
-    menu_reopen_btn.custom_minimum_size = Vector2(36, 48)
+    menu_reopen_btn.text = "‹"
+    menu_reopen_btn.custom_minimum_size = Vector2(40, 64)
     menu_reopen_btn.anchor_left = 1.0
     menu_reopen_btn.anchor_right = 1.0
     menu_reopen_btn.anchor_top = 0.5
     menu_reopen_btn.anchor_bottom = 0.5
-    menu_reopen_btn.offset_left = -44
-    menu_reopen_btn.offset_right = -4
-    menu_reopen_btn.offset_top = -24
-    menu_reopen_btn.offset_bottom = 24
-    menu_reopen_btn.visible = false
-    menu_reopen_btn.z_index = 25
+    menu_reopen_btn.offset_top = -32
+    menu_reopen_btn.offset_bottom = 32
+    menu_reopen_btn.z_index = 30
+    menu_reopen_btn.focus_mode = Control.FOCUS_NONE
+    menu_reopen_btn.add_theme_font_size_override("font_size", 28)
+    menu_reopen_btn.add_theme_color_override("font_color", GOLD)
+    menu_reopen_btn.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+    menu_reopen_btn.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+    menu_reopen_btn.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
     menu_reopen_btn.pressed.connect(_toggle_command_menu)
     root.add_child(menu_reopen_btn)
+    _position_menu_toggle()
 
 func _cancel_placement_from_button() -> void:
     _cancel_placement()
     info_label.text = "Mine placement cancelled."
 
+func _position_menu_toggle() -> void:
+    if not is_instance_valid(menu_reopen_btn):
+        return
+    if side_collapsed:
+        menu_reopen_btn.text = "›"
+        menu_reopen_btn.offset_left = -44
+        menu_reopen_btn.offset_right = -4
+    else:
+        menu_reopen_btn.text = "‹"
+        var panel_width := clampf(get_viewport_rect().size.x * 0.30, 190.0, 250.0)
+        menu_reopen_btn.offset_left = -panel_width - 20
+        menu_reopen_btn.offset_right = -panel_width + 20
+
 func _toggle_command_menu() -> void:
     side_collapsed = not side_collapsed
     if is_instance_valid(side_panel):
         side_panel.visible = not side_collapsed
-    if is_instance_valid(menu_reopen_btn):
-        menu_reopen_btn.visible = side_collapsed
+    _position_menu_toggle()
 
 func _load_battlefield_preview() -> void:
     var path := MapSession.selected_path
