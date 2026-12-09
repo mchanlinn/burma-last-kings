@@ -1,0 +1,824 @@
+extends Control
+
+const GOLD_MINE_COST := 800
+const MAX_GOLD_MINES := 2
+const DEMOLITION_REFUND := 400
+const MINE_CAPACITY := 10000
+const WORKERS_PER_MINE := 3
+const GOLD_PER_WORKER_PER_SECOND := 1.0
+const MIN_MINE_SPACING_PIXELS := 58.0
+const GOLD_MINE_SCRIPT: Script = preload("res://scripts/gold_mine.gd")
+const GOLD := Color("#e2b65e")
+const CREAM := Color("#f0dfbd")
+
+var gold_label: Label
+var info_label: Label
+var mine_label: Label
+var selected_label: Label
+var mine_progress: ProgressBar
+var delete_btn: Button
+var build_mine_btn: Button
+var cancel_build_btn: Button
+var match_clock_label: Label
+var match_elapsed := 0.0
+var side_panel: PanelContainer
+var menu_reopen_btn: Button
+var minimap_preview: TextureRect
+var cached_map_image: Image
+var side_collapsed := false
+var map_texture: TextureRect
+var map_view: Control
+var map_zoom := 1.0
+var map_pan := Vector2.ZERO
+var map_dragging := false
+var map_drag_origin := Vector2.ZERO
+var map_pan_origin := Vector2.ZERO
+var active_touches: Dictionary = {}
+var last_pinch_distance: float = 0.0
+const MAP_ZOOM_MIN := 1.0
+const MAP_ZOOM_MAX := 3.0
+const MAP_ZOOM_STEP := 0.2
+var player_index := 0
+var match_settings: Dictionary = {}
+var map_data: Dictionary = {}
+var placement_mode := false
+var placement_preview: Button
+var placement_cancel_overlay: Button
+var placement_candidate_set := false
+var placement_candidate_position := Vector2.ZERO
+var mine_records: Array[Dictionary] = []
+var next_mine_id := 1
+var selected_mine_id := -1
+
+func _process(delta: float) -> void:
+    match_elapsed += delta * float(match_settings.get("game_speed", 1.0))
+    if is_instance_valid(match_clock_label):
+        var total_seconds := int(match_elapsed)
+        match_clock_label.text = "%02d:%02d:%02d" % [int(total_seconds / 3600), int(total_seconds / 60) % 60, total_seconds % 60]
+
+func _ready() -> void:
+    match_settings = MapSession.get_meta("skirmish_settings", {})
+    var players: Array = match_settings.get("players", [])
+    if players.is_empty():
+        get_tree().change_scene_to_file("res://scenes/skirmish.tscn")
+        return
+    _build_interface()
+    call_deferred("_apply_map_transform")
+    if not EconomyManager.player_gold_changed.is_connected(_on_gold_changed):
+        EconomyManager.player_gold_changed.connect(_on_gold_changed)
+    _refresh_gold()
+    _refresh_mines()
+    _refresh_selection()
+
+func _build_interface() -> void:
+    var bg := ColorRect.new()
+    bg.color = Color("#10100d")
+    bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    add_child(bg)
+
+    var root := VBoxContainer.new()
+    root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    root.add_theme_constant_override("separation", 6)
+    root.add_theme_constant_override("margin_left", 12)
+    root.add_theme_constant_override("margin_right", 12)
+    root.add_theme_constant_override("margin_top", 10)
+    root.add_theme_constant_override("margin_bottom", 10)
+    add_child(root)
+
+    var top := HBoxContainer.new()
+    top.add_theme_constant_override("separation", 10)
+    root.add_child(top)
+    var faction_title := Label.new()
+    var players_for_title: Array = match_settings.get("players", [])
+    var faction_name := "BURMA"
+    if not players_for_title.is_empty() and players_for_title[0] is Dictionary:
+        faction_name = str(players_for_title[0].get("faction", players_for_title[0].get("nation", "BURMA")))
+    faction_title.text = "♛  %s" % faction_name.to_upper()
+    faction_title.add_theme_color_override("font_color", GOLD)
+    faction_title.add_theme_font_size_override("font_size", 18)
+    faction_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    top.add_child(faction_title)
+    match_clock_label = Label.new()
+    match_clock_label.text = "00:00:00"
+    match_clock_label.add_theme_color_override("font_color", Color("#a8df45"))
+    match_clock_label.add_theme_font_size_override("font_size", 19)
+    top.add_child(match_clock_label)
+    gold_label = Label.new()
+    gold_label.add_theme_color_override("font_color", GOLD)
+    gold_label.add_theme_font_size_override("font_size", 17)
+    top.add_child(gold_label)
+    _make_button(top, "MENU", _go_menu)
+
+    var middle := HBoxContainer.new()
+    middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    root.add_child(middle)
+    var map_panel := PanelContainer.new()
+    map_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    map_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    map_panel.clip_contents = true
+    middle.add_child(map_panel)
+    map_view = Control.new()
+    map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    map_view.clip_contents = true
+    map_panel.add_child(map_view)
+    map_texture = TextureRect.new()
+    map_texture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    map_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    map_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    map_texture.mouse_filter = Control.MOUSE_FILTER_STOP
+    map_texture.gui_input.connect(_on_map_gui_input)
+    map_texture.resized.connect(_reposition_mine_markers)
+    map_view.add_child(map_texture)
+    placement_cancel_overlay = Button.new()
+    placement_cancel_overlay.text = "✕  CANCEL BUILD"
+    placement_cancel_overlay.custom_minimum_size = Vector2(142, 42)
+    placement_cancel_overlay.anchor_left = 0.0
+    placement_cancel_overlay.anchor_right = 0.0
+    placement_cancel_overlay.anchor_top = 0.0
+    placement_cancel_overlay.anchor_bottom = 0.0
+    placement_cancel_overlay.offset_left = 10
+    placement_cancel_overlay.offset_top = 10
+    placement_cancel_overlay.offset_right = 152
+    placement_cancel_overlay.offset_bottom = 52
+    placement_cancel_overlay.visible = false
+    placement_cancel_overlay.z_index = 20
+    placement_cancel_overlay.pressed.connect(_cancel_placement_from_button)
+    map_view.add_child(placement_cancel_overlay)
+    _load_battlefield_preview()
+
+    side_panel = PanelContainer.new()
+    side_panel.custom_minimum_size.x = clampf(get_viewport_rect().size.x * 0.19, 142.0, 174.0)
+    side_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    middle.add_child(side_panel)
+    var side_scroll := ScrollContainer.new()
+    side_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    side_panel.add_child(side_scroll)
+    var side_box := VBoxContainer.new()
+    side_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    side_box.add_theme_constant_override("separation", 4)
+    side_scroll.add_child(side_box)
+
+    var minimap_title := Label.new()
+    minimap_title.text = "MINIMAP"
+    minimap_title.add_theme_color_override("font_color", GOLD)
+    side_box.add_child(minimap_title)
+    minimap_preview = TextureRect.new()
+    minimap_preview.name = "MiniMapPreview"
+    minimap_preview.custom_minimum_size = Vector2(0, 76)
+    minimap_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    minimap_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    minimap_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+    minimap_preview.texture = map_texture.texture
+    side_box.add_child(minimap_preview)
+    side_box.add_child(HSeparator.new())
+
+    var economy_title := Label.new()
+    economy_title.text = "STATUS"
+    economy_title.add_theme_color_override("font_color", GOLD)
+    side_box.add_child(economy_title)
+    info_label = Label.new()
+    info_label.text = "Player 1  •  Burma\nStarting resources loaded."
+    info_label.add_theme_color_override("font_color", CREAM)
+    info_label.add_theme_font_size_override("font_size", 12)
+    info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    side_box.add_child(info_label)
+
+    var mine_title := Label.new()
+    mine_title.text = "GOLD MINES"
+    mine_title.add_theme_color_override("font_color", GOLD)
+    side_box.add_child(mine_title)
+    mine_label = Label.new()
+    mine_label.add_theme_color_override("font_color", CREAM)
+    side_box.add_child(mine_label)
+
+    build_mine_btn = Button.new()
+    build_mine_btn.text = "BUILD GOLD MINE  •  800 G"
+    build_mine_btn.custom_minimum_size = Vector2(0, 40)
+    build_mine_btn.pressed.connect(_build_gold_mine)
+    side_box.add_child(build_mine_btn)
+    cancel_build_btn = Button.new()
+    cancel_build_btn.text = "CANCEL PLACEMENT"
+    cancel_build_btn.custom_minimum_size = Vector2(0, 38)
+    cancel_build_btn.visible = false
+    cancel_build_btn.pressed.connect(_cancel_placement_from_button)
+    side_box.add_child(cancel_build_btn)
+
+    var units_title := Label.new()
+    units_title.text = "UNITS"
+    units_title.add_theme_color_override("font_color", GOLD)
+    side_box.add_child(units_title)
+    var unit_controls := HBoxContainer.new()
+    side_box.add_child(unit_controls)
+    for unit_name in ["WORKER", "INFANTRY"]:
+        var unit_button := Button.new()
+        unit_button.text = unit_name
+        unit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        unit_button.custom_minimum_size.y = 34
+        unit_button.disabled = true
+        unit_button.tooltip_text = "Unit production controls are part of the next development stage."
+        unit_controls.add_child(unit_button)
+
+    side_box.add_child(HSeparator.new())
+    var navigation_title := Label.new()
+    navigation_title.text = "MAP NAVIGATION"
+    navigation_title.add_theme_color_override("font_color", GOLD)
+    side_box.add_child(navigation_title)
+    var zoom_row := HBoxContainer.new()
+    side_box.add_child(zoom_row)
+    var zoom_out_btn := Button.new()
+    zoom_out_btn.text = "−"
+    zoom_out_btn.custom_minimum_size.y = 36
+    zoom_out_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    zoom_out_btn.pressed.connect(_zoom_out)
+    zoom_row.add_child(zoom_out_btn)
+    var zoom_in_btn := Button.new()
+    zoom_in_btn.text = "+"
+    zoom_in_btn.custom_minimum_size.y = 36
+    zoom_in_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    zoom_in_btn.pressed.connect(_zoom_in)
+    zoom_row.add_child(zoom_in_btn)
+    var reset_map_btn := Button.new()
+    reset_map_btn.text = "RESET"
+    reset_map_btn.custom_minimum_size.y = 36
+    reset_map_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    reset_map_btn.pressed.connect(_reset_map_view)
+    zoom_row.add_child(reset_map_btn)
+    var navigation_hint := Label.new()
+    navigation_hint.text = "Two fingers: pinch to zoom  •  One finger: drag map"
+    navigation_hint.add_theme_font_size_override("font_size", 11)
+    navigation_hint.add_theme_color_override("font_color", Color("#c7b89b"))
+    navigation_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    side_box.add_child(navigation_hint)
+
+    var selected_title := Label.new()
+    selected_title.text = "SELECTED MINE"
+    selected_title.add_theme_color_override("font_color", GOLD)
+    side_box.add_child(selected_title)
+    selected_label = Label.new()
+    selected_label.text = "No mine selected.\nTap a mine marker on the map."
+    selected_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    selected_label.add_theme_color_override("font_color", CREAM)
+    side_box.add_child(selected_label)
+    mine_progress = ProgressBar.new()
+    mine_progress.min_value = 0
+    mine_progress.max_value = 100
+    mine_progress.value = 100
+    mine_progress.show_percentage = true
+    mine_progress.custom_minimum_size.y = 18
+    side_box.add_child(mine_progress)
+
+    delete_btn = Button.new()
+    delete_btn.text = "DEMOLISH MINE  •  REFUND 400 G"
+    delete_btn.disabled = true
+    delete_btn.custom_minimum_size.y = 36
+    delete_btn.pressed.connect(_demolish_selected_mine)
+    side_box.add_child(delete_btn)
+
+    var hint := Label.new()
+    hint.text = "Build: choose a clear spot. Select: tap a mine marker. Mines must be spaced apart. Demolition refunds 400 G."
+    hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    hint.add_theme_font_size_override("font_size", 11)
+    hint.add_theme_color_override("font_color", Color("#c7b89b"))
+    side_box.add_child(hint)
+    var groups_title := Label.new()
+    groups_title.text = "CONTROL GROUPS"
+    groups_title.add_theme_color_override("font_color", GOLD)
+    side_box.add_child(groups_title)
+    var groups_row := HBoxContainer.new()
+    side_box.add_child(groups_row)
+    for group_index in range(1, 6):
+        var group_btn := Button.new()
+        group_btn.text = str(group_index)
+        group_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        group_btn.custom_minimum_size.y = 34
+        group_btn.tooltip_text = "Control Group %d (unit grouping coming soon)" % group_index
+        group_btn.disabled = true
+        groups_row.add_child(group_btn)
+    var collapse_btn := Button.new()
+    collapse_btn.text = "‹  HIDE COMMAND MENU"
+    collapse_btn.custom_minimum_size.y = 32
+    collapse_btn.pressed.connect(_toggle_command_menu)
+    side_box.add_child(collapse_btn)
+    side_box.add_spacer(false)
+
+    var bottom := Label.new()
+    bottom.text = "Battle session started  •  Game speed: %sx" % str(match_settings.get("game_speed", 1.0))
+    bottom.add_theme_color_override("font_color", Color("#d0b47b"))
+    root.add_child(bottom)
+
+    menu_reopen_btn = Button.new()
+    menu_reopen_btn.text = "›"
+    menu_reopen_btn.custom_minimum_size = Vector2(36, 48)
+    menu_reopen_btn.anchor_left = 1.0
+    menu_reopen_btn.anchor_right = 1.0
+    menu_reopen_btn.anchor_top = 0.5
+    menu_reopen_btn.anchor_bottom = 0.5
+    menu_reopen_btn.offset_left = -40
+    menu_reopen_btn.offset_right = -4
+    menu_reopen_btn.offset_top = -24
+    menu_reopen_btn.offset_bottom = 24
+    menu_reopen_btn.visible = false
+    menu_reopen_btn.pressed.connect(_toggle_command_menu)
+    add_child(menu_reopen_btn)
+
+func _cancel_placement_from_button() -> void:
+    _cancel_placement()
+    info_label.text = "Mine placement cancelled."
+
+func _toggle_command_menu() -> void:
+    side_collapsed = not side_collapsed
+    if is_instance_valid(side_panel):
+        side_panel.visible = not side_collapsed
+    if is_instance_valid(menu_reopen_btn):
+        menu_reopen_btn.visible = side_collapsed
+
+func _load_battlefield_preview() -> void:
+    var path := MapSession.selected_path
+    if path != "" and FileAccess.file_exists(path):
+        var file := FileAccess.open(path, FileAccess.READ)
+        if file:
+            var parsed = JSON.parse_string(file.get_as_text())
+            if parsed is Dictionary:
+                map_data = parsed
+    if map_data.is_empty():
+        var official := "res://assets/official_frontier_map.png"
+        if ResourceLoader.exists(official):
+            map_texture.texture = load(official)
+    else:
+        var preview_path := str(map_data.get("preview", ""))
+        if preview_path.begins_with("res://") and ResourceLoader.exists(preview_path):
+            map_texture.texture = load(preview_path)
+    if map_texture.texture is Texture2D:
+        cached_map_image = map_texture.texture.get_image()
+    if map_texture.texture == null:
+        var fallback := ColorRect.new()
+        fallback.color = Color("#465b38")
+        fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        map_texture.add_child(fallback)
+
+func _build_gold_mine() -> void:
+    if mine_records.size() >= MAX_GOLD_MINES:
+        _cancel_placement()
+        info_label.text = "Maximum reached: only 2 Gold Mines are allowed."
+        return
+    if placement_mode:
+        _cancel_placement()
+        info_label.text = "Mine placement cancelled."
+        return
+    if not EconomyManager.can_afford(player_index, GOLD_MINE_COST):
+        info_label.text = "Not enough gold. A Gold Mine costs 800."
+        return
+    placement_mode = true
+    placement_candidate_set = false
+    if is_instance_valid(placement_cancel_overlay):
+        placement_cancel_overlay.visible = true
+    if is_instance_valid(cancel_build_btn):
+        cancel_build_btn.visible = true
+    _create_placement_preview()
+    info_label.text = "TOUCH BUILD: Tap a clear spot on the map to build. Tap BUILD GOLD MINE again or press Esc to cancel. Pinch with two fingers to zoom; drag with one finger to move the map."
+
+func _on_map_gui_input(event: InputEvent) -> void:
+    # Desktop mouse support.
+    if event is InputEventMouseButton:
+        if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+            _set_map_zoom(map_zoom + MAP_ZOOM_STEP)
+            map_texture.accept_event()
+            return
+        elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+            _set_map_zoom(map_zoom - MAP_ZOOM_STEP)
+            map_texture.accept_event()
+            return
+        if placement_mode and event.pressed:
+            if event.button_index == MOUSE_BUTTON_RIGHT:
+                _cancel_placement()
+                info_label.text = "Mine placement cancelled."
+                map_texture.accept_event()
+                return
+            elif event.button_index == MOUSE_BUTTON_LEFT:
+                _try_place_mine_at(event.position)
+                map_texture.accept_event()
+                return
+        if event.button_index == MOUSE_BUTTON_LEFT:
+            if event.pressed:
+                map_dragging = true
+                map_drag_origin = event.global_position
+                map_pan_origin = map_pan
+            else:
+                map_dragging = false
+            map_texture.accept_event()
+    elif event is InputEventMouseMotion and placement_mode:
+        _update_placement_preview(event.position)
+        map_texture.accept_event()
+    elif event is InputEventMouseMotion and map_dragging and not placement_mode:
+        var mouse_delta: Vector2 = event.global_position - map_drag_origin
+        map_pan = map_pan_origin + mouse_delta
+        _apply_map_transform()
+        map_texture.accept_event()
+
+    # Native touchscreen support for Android/iOS.
+    elif event is InputEventScreenTouch:
+        if event.pressed:
+            active_touches[event.index] = event.position
+            if active_touches.size() >= 2:
+                last_pinch_distance = _get_touch_distance()
+            elif placement_mode:
+                if not placement_candidate_set:
+                    placement_candidate_position = event.position
+                    placement_candidate_set = true
+                    _update_placement_preview(event.position)
+                    info_label.text = "Preview shown. Tap the map again to confirm, or CANCEL BUILD."
+                else:
+                    _try_place_mine_at(event.position)
+            else:
+                map_dragging = true
+                map_drag_origin = event.position
+                map_pan_origin = map_pan
+        else:
+            active_touches.erase(event.index)
+            if active_touches.size() < 2:
+                last_pinch_distance = 0.0
+            if active_touches.is_empty():
+                map_dragging = false
+        map_texture.accept_event()
+    elif event is InputEventScreenDrag:
+        active_touches[event.index] = event.position
+        if active_touches.size() >= 2:
+            var current_distance: float = _get_touch_distance()
+            if last_pinch_distance > 0.0 and current_distance > 0.0:
+                var pinch_factor: float = current_distance / last_pinch_distance
+                _set_map_zoom(map_zoom * pinch_factor)
+            last_pinch_distance = current_distance
+        elif placement_mode:
+            placement_candidate_position = event.position
+            placement_candidate_set = true
+            _update_placement_preview(event.position)
+        else:
+            var touch_delta: Vector2 = event.position - map_drag_origin
+            map_pan = map_pan_origin + touch_delta
+            _apply_map_transform()
+        map_texture.accept_event()
+
+func _get_touch_distance() -> float:
+    if active_touches.size() < 2:
+        return 0.0
+    var touch_ids: Array = active_touches.keys()
+    var first_position: Vector2 = active_touches[touch_ids[0]]
+    var second_position: Vector2 = active_touches[touch_ids[1]]
+    return first_position.distance_to(second_position)
+
+func _try_place_mine_at(local_position: Vector2) -> void:
+    if not placement_mode:
+        return
+    if mine_records.size() >= MAX_GOLD_MINES:
+        _cancel_placement()
+        info_label.text = "Maximum reached: only 2 Gold Mines are allowed."
+        return
+    var display_rect := _get_map_display_rect()
+    if not display_rect.has_point(local_position):
+        info_label.text = "Choose a point inside the visible map."
+        return
+    if not _is_valid_mine_location(local_position, display_rect):
+        info_label.text = "That location is too close to another mine. Choose a clearer spot."
+        _update_placement_preview(local_position)
+        return
+    if not EconomyManager.spend_gold(player_index, GOLD_MINE_COST):
+        _cancel_placement()
+        info_label.text = "Not enough gold. A Gold Mine costs 800."
+        return
+    _place_gold_mine(local_position, display_rect)
+    _cancel_placement()
+
+func _create_placement_preview() -> void:
+    if is_instance_valid(placement_preview):
+        placement_preview.queue_free()
+    placement_preview = Button.new()
+    placement_preview.name = "GoldMinePlacementPreview"
+    placement_preview.text = "MINE"
+    placement_preview.custom_minimum_size = Vector2(64, 48)
+    placement_preview.size = Vector2(64, 48)
+    placement_preview.focus_mode = Control.FOCUS_NONE
+    placement_preview.disabled = true
+    placement_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    placement_preview.modulate = Color(1, 1, 1, 0.72)
+    placement_preview.add_theme_font_size_override("font_size", 11)
+    map_texture.add_child(placement_preview)
+    _set_placement_preview_valid(false)
+    placement_preview.visible = false
+
+func _set_placement_preview_valid(is_valid: bool) -> void:
+    if not is_instance_valid(placement_preview):
+        return
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color("#286b3c") if is_valid else Color("#8b3028")
+    style.border_color = Color("#a7f0ad") if is_valid else Color("#ffaaa0")
+    style.set_border_width_all(3)
+    style.set_corner_radius_all(8)
+    placement_preview.add_theme_stylebox_override("disabled", style)
+    placement_preview.add_theme_color_override("font_color", Color.WHITE)
+    placement_preview.add_theme_color_override("font_disabled_color", Color.WHITE)
+
+func _update_placement_preview(local_position: Vector2) -> void:
+    if not is_instance_valid(placement_preview):
+        return
+    var display_rect := _get_map_display_rect()
+    var inside_map := display_rect.has_point(local_position)
+    var valid_location := inside_map and _is_valid_mine_location(local_position, display_rect)
+    placement_preview.position = local_position - placement_preview.size * 0.5
+    placement_preview.visible = inside_map
+    _set_placement_preview_valid(valid_location)
+
+func _cancel_placement() -> void:
+    placement_mode = false
+    placement_candidate_set = false
+    if is_instance_valid(placement_cancel_overlay):
+        placement_cancel_overlay.visible = false
+    if is_instance_valid(cancel_build_btn):
+        cancel_build_btn.visible = false
+    if is_instance_valid(placement_preview):
+        placement_preview.queue_free()
+    placement_preview = null
+
+func _set_map_zoom(value: float) -> void:
+    map_zoom = clampf(value, MAP_ZOOM_MIN, MAP_ZOOM_MAX)
+    _apply_map_transform()
+
+func _zoom_in() -> void:
+    _set_map_zoom(map_zoom + MAP_ZOOM_STEP)
+
+func _zoom_out() -> void:
+    _set_map_zoom(map_zoom - MAP_ZOOM_STEP)
+
+func _reset_map_view() -> void:
+    map_zoom = 1.0
+    map_pan = Vector2.ZERO
+    _apply_map_transform()
+
+func _apply_map_transform() -> void:
+    if not is_instance_valid(map_texture):
+        return
+    map_texture.pivot_offset = map_texture.size * 0.5
+    map_texture.scale = Vector2.ONE * map_zoom
+    map_texture.position = map_pan
+    _reposition_mine_markers()
+
+func _unhandled_input(event: InputEvent) -> void:
+    if placement_mode and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+        _cancel_placement()
+        info_label.text = "Mine placement cancelled."
+        get_viewport().set_input_as_handled()
+
+func _get_map_display_rect() -> Rect2:
+    if map_texture.texture == null:
+        return Rect2(Vector2.ZERO, map_texture.size)
+    var image_size := map_texture.texture.get_size()
+    if image_size.x <= 0.0 or image_size.y <= 0.0:
+        return Rect2(Vector2.ZERO, map_texture.size)
+    var scale_factor := minf(map_texture.size.x / image_size.x, map_texture.size.y / image_size.y)
+    var drawn_size := image_size * scale_factor
+    return Rect2((map_texture.size - drawn_size) * 0.5, drawn_size)
+
+func _is_valid_mine_location(click_position: Vector2, display_rect: Rect2) -> bool:
+    # Keep the complete mine footprint inside the map. Sample a small footprint
+    # from the original PNG to reject water, dark forest canopy, and grey rock.
+    var edge_margin := 38.0
+    if click_position.x < display_rect.position.x + edge_margin or click_position.y < display_rect.position.y + edge_margin:
+        return false
+    if click_position.x > display_rect.end.x - edge_margin or click_position.y > display_rect.end.y - edge_margin:
+        return false
+
+    if cached_map_image != null and not cached_map_image.is_empty():
+        var uv := (click_position - display_rect.position) / display_rect.size
+        var center_px := Vector2i(
+            clampi(int(uv.x * cached_map_image.get_width()), 0, cached_map_image.get_width() - 1),
+            clampi(int(uv.y * cached_map_image.get_height()), 0, cached_map_image.get_height() - 1)
+        )
+        var buildable_samples := 0
+        var total_samples := 0
+        for oy in range(-3, 4):
+            for ox in range(-3, 4):
+                var px := clampi(center_px.x + ox * 5, 0, cached_map_image.get_width() - 1)
+                var py := clampi(center_px.y + oy * 5, 0, cached_map_image.get_height() - 1)
+                var c := cached_map_image.get_pixel(px, py)
+                var max_channel := maxf(c.r, maxf(c.g, c.b))
+                var min_channel := minf(c.r, minf(c.g, c.b))
+                var saturation := max_channel - min_channel
+                var is_water := c.b > c.r * 1.18 and c.b > c.g * 1.04 and c.b > 0.24
+                var is_rock := saturation < 0.105 and max_channel < 0.78
+                var is_dense_forest := c.g > c.r * 1.08 and c.g > c.b * 1.15 and c.g < 0.34
+                if not is_water and not is_rock and not is_dense_forest:
+                    buildable_samples += 1
+                total_samples += 1
+        if total_samples == 0 or float(buildable_samples) / float(total_samples) < 0.72:
+            return false
+
+    for record in mine_records:
+        var uv: Vector2 = record.get("uv", Vector2.ZERO)
+        var existing_position := display_rect.position + uv * display_rect.size
+        if existing_position.distance_to(click_position) < MIN_MINE_SPACING_PIXELS:
+            return false
+    return true
+
+func _place_gold_mine(click_position: Vector2, display_rect: Rect2) -> void:
+    var uv := Vector2(
+        (click_position.x - display_rect.position.x) / display_rect.size.x,
+        (click_position.y - display_rect.position.y) / display_rect.size.y
+    )
+    var mine_id := next_mine_id
+    next_mine_id += 1
+
+    var marker := Button.new()
+    marker.name = "GoldMineMarker%d" % mine_id
+    marker.text = "M%d" % mine_id
+    marker.custom_minimum_size = Vector2(46, 46)
+    marker.size = Vector2(46, 46)
+    marker.focus_mode = Control.FOCUS_NONE
+    marker.mouse_filter = Control.MOUSE_FILTER_STOP
+    marker.add_theme_color_override("font_color", Color.WHITE)
+    marker.add_theme_font_size_override("font_size", 13)
+    marker.pressed.connect(_select_mine.bind(mine_id))
+    map_texture.add_child(marker)
+
+    # Three compact worker badges stay attached to this mine's map position.
+    var worker_badges: Array[Label] = []
+    for worker_index in range(WORKERS_PER_MINE):
+        var badge := Label.new()
+        badge.text = "W"
+        badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        badge.add_theme_font_size_override("font_size", 10)
+        badge.add_theme_color_override("font_color", Color("#fff4d6"))
+        var badge_style := StyleBoxFlat.new()
+        badge_style.bg_color = Color("#315b38")
+        badge_style.border_color = Color("#d9c28b")
+        badge_style.set_border_width_all(1)
+        badge_style.set_corner_radius_all(9)
+        badge.add_theme_stylebox_override("normal", badge_style)
+        badge.custom_minimum_size = Vector2(18, 18)
+        badge.size = Vector2(18, 18)
+        map_texture.add_child(badge)
+        worker_badges.append(badge)
+
+    var mine: Node = GOLD_MINE_SCRIPT.new()
+    mine.owner_player_index = player_index
+    mine.max_gold = MINE_CAPACITY
+    mine.gold_per_worker_per_second = GOLD_PER_WORKER_PER_SECOND * float(match_settings.get("game_speed", 1.0))
+    add_child(mine)
+    mine.assign_workers(WORKERS_PER_MINE)
+    mine.mine_gold_changed.connect(_on_mine_gold_changed)
+    mine.mine_depleted.connect(_on_mine_depleted)
+
+    mine_records.append({"id": mine_id, "uv": uv, "marker": marker, "mine": mine, "workers": worker_badges})
+    _reposition_mine_markers()
+    selected_mine_id = mine_id
+    placement_mode = false
+    info_label.text = "Gold Mine M%d built. 3 workers assigned. Production: %.1f Gold/sec." % [
+        mine_id, GOLD_PER_WORKER_PER_SECOND * WORKERS_PER_MINE * float(match_settings.get("game_speed", 1.0))
+    ]
+    _refresh_mines()
+    _refresh_selection()
+
+func _select_mine(mine_id: int) -> void:
+    if placement_mode:
+        return
+    selected_mine_id = mine_id
+    info_label.text = "Gold Mine M%d selected." % mine_id
+    _refresh_selection()
+
+func _get_selected_record() -> Dictionary:
+    for record in mine_records:
+        if int(record.get("id", -1)) == selected_mine_id:
+            return record
+    return {}
+
+func _demolish_selected_mine() -> void:
+    var record := _get_selected_record()
+    if record.is_empty():
+        return
+    var mine: Node = record.get("mine")
+    var marker: Control = record.get("marker")
+    if is_instance_valid(mine):
+        mine.queue_free()
+    if is_instance_valid(marker):
+        marker.queue_free()
+    var worker_badges: Array = record.get("workers", [])
+    for badge in worker_badges:
+        if is_instance_valid(badge):
+            badge.queue_free()
+    mine_records.erase(record)
+    EconomyManager.add_gold(player_index, DEMOLITION_REFUND)
+    selected_mine_id = -1
+    info_label.text = "Gold Mine M%d demolished. 400 Gold refunded." % int(record.get("id", 0))
+    _refresh_mines()
+    _refresh_selection()
+
+func _reposition_mine_markers() -> void:
+    if not is_instance_valid(map_texture):
+        return
+    var display_rect := _get_map_display_rect()
+    for record in mine_records:
+        var marker: Control = record.get("marker")
+        var uv: Vector2 = record.get("uv", Vector2.ZERO)
+        if is_instance_valid(marker):
+            var center := display_rect.position + uv * display_rect.size
+            marker.position = center - marker.size * 0.5
+            var worker_badges: Array = record.get("workers", [])
+            var offsets := [Vector2(-24, -23), Vector2(0, -31), Vector2(24, -23)]
+            for i in range(worker_badges.size()):
+                var badge: Control = worker_badges[i]
+                if is_instance_valid(badge):
+                    badge.position = center + offsets[i] - badge.size * 0.5
+
+func _refresh_mines() -> void:
+    var stored_gold := 0
+    var workers := 0
+    var production := 0.0
+    for record in mine_records:
+        var mine: Node = record.get("mine")
+        if is_instance_valid(mine):
+            stored_gold += int(mine.remaining_gold)
+            workers += int(mine.assigned_workers)
+            production += float(mine.assigned_workers) * GOLD_PER_WORKER_PER_SECOND * float(match_settings.get("game_speed", 1.0))
+    mine_label.text = "Mines: %d\nWorkers assigned: %d\nStored gold: %s / %s\nProduction: %.1f Gold/sec" % [
+        mine_records.size(), workers, _format_number(stored_gold),
+        _format_number(mine_records.size() * MINE_CAPACITY), production
+    ]
+    build_mine_btn.disabled = mine_records.size() >= MAX_GOLD_MINES
+    if build_mine_btn.disabled:
+        build_mine_btn.text = "MAX MINES REACHED  •  2 / 2"
+    else:
+        build_mine_btn.text = "BUILD GOLD MINE  •  800 G"
+
+func _refresh_selection() -> void:
+    var record := _get_selected_record()
+    delete_btn.disabled = record.is_empty()
+    if record.is_empty():
+        selected_label.text = "No mine selected.\nTap a mine marker on the map."
+        mine_progress.value = 0
+    else:
+        var mine: Node = record.get("mine")
+        var remaining := int(mine.remaining_gold) if is_instance_valid(mine) else 0
+        var workers := int(mine.assigned_workers) if is_instance_valid(mine) else 0
+        var depleted := remaining <= 0 or workers <= 0
+        selected_label.text = "Mine M%d  •  %s\nWorkers: %d / 3\nStored gold: %s / %s\nProduction: %.1f Gold/sec" % [
+            int(record.get("id", 0)), "DEPLETED" if depleted else "WORKING",
+            workers, _format_number(remaining), _format_number(MINE_CAPACITY),
+            float(workers) * GOLD_PER_WORKER_PER_SECOND * float(match_settings.get("game_speed", 1.0))
+        ]
+        mine_progress.value = float(remaining) / float(MINE_CAPACITY) * 100.0
+    for item in mine_records:
+        var marker: Button = item.get("marker")
+        if is_instance_valid(marker):
+            var mine: Node = item.get("mine")
+            var is_depleted := not is_instance_valid(mine) or int(mine.remaining_gold) <= 0
+            var style := StyleBoxFlat.new()
+            style.bg_color = Color("#454545") if is_depleted else (Color("#72501f") if int(item.get("id", -1)) == selected_mine_id else Color("#49351d"))
+            style.border_color = Color("#fff0a8") if int(item.get("id", -1)) == selected_mine_id else GOLD
+            style.set_border_width_all(3 if int(item.get("id", -1)) == selected_mine_id else 2)
+            style.set_corner_radius_all(23)
+            marker.add_theme_stylebox_override("normal", style)
+            marker.add_theme_stylebox_override("hover", style)
+            marker.add_theme_stylebox_override("pressed", style)
+            var worker_badges: Array = item.get("workers", [])
+            for badge in worker_badges:
+                if is_instance_valid(badge):
+                    badge.visible = not is_depleted
+            if is_depleted:
+                marker.text = "M%d\n0" % int(item.get("id", 0))
+
+func _on_mine_gold_changed(_remaining_gold: int) -> void:
+    _refresh_mines()
+    _refresh_selection()
+
+func _on_mine_depleted() -> void:
+    info_label.text = "A Gold Mine is depleted. Its workers have stopped production."
+    _refresh_mines()
+    _refresh_selection()
+
+func _refresh_gold() -> void:
+    gold_label.text = "GOLD  %s" % _format_number(EconomyManager.get_gold(player_index))
+
+func _on_gold_changed(changed_player: int, _amount: int, _delta: int) -> void:
+    if changed_player == player_index:
+        _refresh_gold()
+
+func _format_number(value: int) -> String:
+    var raw := str(value)
+    var out := ""
+    for i in range(raw.length()):
+        if i > 0 and (raw.length() - i) % 3 == 0:
+            out += ","
+        out += raw.substr(i, 1)
+    return out
+
+func _make_button(parent: Node, text_value: String, callback: Callable) -> void:
+    var b := Button.new()
+    b.text = text_value
+    b.custom_minimum_size = Vector2(115, 38)
+    b.pressed.connect(callback)
+    parent.add_child(b)
+
+func _go_menu() -> void:
+    EconomyManager.reset()
+    get_tree().change_scene_to_file("res://scenes/main.tscn")
