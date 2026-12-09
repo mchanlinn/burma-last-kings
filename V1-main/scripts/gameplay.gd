@@ -805,7 +805,7 @@ func _refresh_selection() -> void:
         var workers := int(mine.assigned_workers) if is_instance_valid(mine) else 0
         var depleted := remaining <= 0
         selected_label.text = "Mine M%d  •  %s\nWorkers: %d / 3\nRemaining deposit: %s / %s\nProduction: %.1f Gold/sec" % [
-            int(record.get("id", 0)), "DEPLETED" if depleted else "WORKING",
+            int(record.get("id", 0)), "DEPLETED" if depleted else ("IDLE" if workers <= 0 else "WORKING"),
             workers, _format_number(remaining), _format_number(MINE_CAPACITY),
             float(workers) * GOLD_PER_WORKER_PER_SECOND * float(match_settings.get("game_speed", 1.0))
         ]
