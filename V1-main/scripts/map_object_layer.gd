@@ -5,9 +5,14 @@ extends Node2D
 
 var _atlas: Texture2D
 var _objects: Array[Dictionary] = []
+var _selected_object_id := ""
 
 func set_atlas(texture: Texture2D) -> void:
     _atlas = texture
+    queue_redraw()
+
+func set_selected_object(object_id: String) -> void:
+    _selected_object_id = object_id
     queue_redraw()
 
 func set_objects(records: Array[Dictionary]) -> void:
@@ -113,6 +118,9 @@ func _draw() -> void:
             false,
             true
         )
+        if str(record.get("id", "")) == _selected_object_id:
+            _draw_selection_ring(center, kind)
+
 
 func get_object_count() -> int:
     return _objects.size()
@@ -126,3 +134,14 @@ func _draw_unit_token(center: Vector2, kind: String) -> void:
     draw_line(center + Vector2(2, 0), center + Vector2(3, 4), Color("#40352c"), 1.5)
     if kind == "infantry":
         draw_line(center + Vector2(-5, -7), center + Vector2(5, -7), Color("#d5b36a"), 1.5)
+
+func _draw_selection_ring(center: Vector2, kind: String) -> void:
+    var radius := Vector2(17, 8)
+    if kind in ["gold_mine", "barracks", "house", "pagoda"]:
+        radius = Vector2(25, 12)
+    var points := PackedVector2Array()
+    for i in range(33):
+        var angle := TAU * float(i) / 32.0
+        points.append(center + Vector2(cos(angle) * radius.x, sin(angle) * radius.y))
+    for i in range(points.size() - 1):
+        draw_line(points[i], points[i + 1], Color("#ffe08a"), 1.7, true)
