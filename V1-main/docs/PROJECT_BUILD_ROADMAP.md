@@ -101,3 +101,11 @@ Battery use cannot be eliminated. The goal is to reduce unnecessary CPU/GPU work
 - scripts/map_terrain_atlas.gd: adds procedural placeholder sprites for Gold Mine, Barracks, House, and Pagoda to the shared object atlas. These are original code-generated placeholders, not final hand-painted PNG assets.
 - Gameplay mine/barracks placement now registers a tile-anchored building sprite in the world layer; demolishing a mine removes its sprite. Worker/infantry visuals are registered and follow the existing movement tween using continuous world positions. Transparent UI hit targets are retained for current selection controls.
 - Remaining: robust building footprints/occupancy, proper unit sprite sheets and animations, selection rings rendered in-world, viewport-aware object culling, and Godot/Android runtime validation.
+
+## Building Footprints, Selection, and Visibility Pass
+
+- `map_world.gd` now tracks occupied building tiles and validates a default 2x2 footprint against map bounds, buildable terrain, and existing structures.
+- Mine and Barracks placement reserve their footprints; mine demolition releases its occupied cells. Placement previews use the same occupancy validation.
+- `map_object_layer.gd` draws a world-space selection ring for selected buildings and units.
+- The shared object renderer calculates the visible world rectangle from the viewport transform and skips props/units outside the visible area plus a small margin.
+- Remaining: proper 2x2 footprint artwork/alignment tuning, building health/damage states, robust unit hit-testing and selection, sprite-sheet animation, and Godot/Android runtime profiling.
