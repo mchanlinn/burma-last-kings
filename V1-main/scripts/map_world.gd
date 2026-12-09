@@ -260,6 +260,21 @@ func _build_chunks() -> void:
             add_child(chunk)
             _chunks.append(chunk)
 
+func add_world_object(object_id: String, kind: String, tile: Vector2i) -> bool:
+    if not BLKMapData.is_inside(tile) or not is_instance_valid(_object_layer):
+        return false
+    _object_layer.add_object(object_id, kind, tile)
+    return true
+
+func remove_world_object(object_id: String) -> void:
+    if is_instance_valid(_object_layer):
+        _object_layer.remove_object(object_id)
+
+func get_world_object_count() -> int:
+    if not is_instance_valid(_object_layer):
+        return 0
+    return _object_layer.get_object_count()
+
 func get_terrain(tile: Vector2i) -> int:
     if not BLKMapData.is_inside(tile):
         return BLKMapData.Terrain.MOUNTAIN
