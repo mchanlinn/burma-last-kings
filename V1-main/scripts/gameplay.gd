@@ -862,6 +862,11 @@ func _handle_unit_move_tap(local_position: Vector2) -> void:
             var column := i % 3
             var formation_offset := Vector2((float(column) - float(row_count - 1) * 0.5) * 22.0 / display_rect.size.x, float(int(i / 3)) * 22.0 / display_rect.size.y)
             var target_uv := Vector2(clampf(destination_uv.x + formation_offset.x, 0.02, 0.98), clampf(destination_uv.y + formation_offset.y, 0.02, 0.98))
+            if use_isometric_world:
+                var target_local := display_rect.position + target_uv * display_rect.size
+                var target_tile := _map_local_to_tile(target_local)
+                if not BLKMapData.is_inside(target_tile) or not BLKMapData.is_walkable(map_world.get_terrain(target_tile)):
+                    target_uv = destination_uv
             if unit_move_tweens.has(unit_id):
                 var old_tween: Tween = unit_move_tweens[unit_id]
                 if is_instance_valid(old_tween) and old_tween.is_running():
@@ -939,8 +944,14 @@ func _complete_training_unit() -> void:
     produced_units.append({"id": new_unit_id, "type": unit_type, "marker": unit_marker, "uv": spawn_uv})
     if use_isometric_world and is_instance_valid(map_world):
         var spawn_local := _get_map_display_rect().position + spawn_uv * _get_map_display_rect().size
-        var spawn_world := (spawn_local - map_world.position) / maxf(map_world.scale.x, 0.001)
-        map_world.add_world_object_at_position("unit_%d" % new_unit_id, unit_type, spawn_world)
+        var spawn_delta := spawn_local - map_world.position
+        var spawn_world := Vector2(
+            spawn_delta.x / maxf(map_world.scale.x, 0.001),
+            spawn_delta.y / maxf(map_world.scale.y, 0.001)
+        )
+        var spawn_tile := BLKMapData.world_to_tile(spawn_world)
+        if BLKMapData.is_inside(spawn_tile):
+            map_world.add_world_object_at_position("unit_%d" % new_unit_id, unit_type, spawn_world)
     next_unit_id += 1
     _refresh_unit_selection()
     if not training_queue.is_empty():
