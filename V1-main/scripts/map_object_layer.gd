@@ -119,7 +119,7 @@ func get_object_count() -> int:
 
 func _draw_unit_token(center: Vector2, kind: String) -> void:
     var body_color := Color("#d5c18e") if kind == "worker" else Color("#a94b3b")
-    draw_ellipse(center + Vector2(0, -2), Vector2(5.5, 2.5), Color(0.08, 0.09, 0.07, 0.55))
+    draw_circle(center + Vector2(0, -2), 5.0, Color(0.08, 0.09, 0.07, 0.55))
     draw_circle(center + Vector2(0, -10), 3.2, Color("#d6ad7c"))
     draw_rect(Rect2(center + Vector2(-3.5, -8), Vector2(7, 8)), body_color)
     draw_line(center + Vector2(-2, 0), center + Vector2(-3, 4), Color("#40352c"), 1.5)
