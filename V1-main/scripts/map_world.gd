@@ -153,18 +153,6 @@ class TerrainChunk extends Node2D:
     func _offset(x: int, y: int, modulus: int) -> float:
         return float(_hash(x, y, modulus)) - float(modulus - 1) * 0.5
 
-func _draw() -> void:
-    # A restrained perimeter makes the playable diamond easy to read.
-    var boundary := PackedVector2Array([
-        Vector2(0.0, -8.0),
-        Vector2(3200.0, 1592.0),
-        Vector2(0.0, 3192.0),
-        Vector2(-3200.0, 1592.0),
-        Vector2(0.0, -8.0)
-    ])
-    draw_polyline(boundary, Color("#17140f"), 5.0, true)
-    draw_polyline(boundary, Color("#c6a56a", 0.88), 1.6, true)
-
 func _ready() -> void:
     _noise.seed = MAP_SEED
     queue_redraw()
@@ -232,6 +220,22 @@ func _build_object_layer() -> void:
                 records.append({"kind": "tree", "tile": Vector2i(x, y), "depth": x + y})
     _object_layer.set_objects(records)
     add_child(_object_layer)
+
+    # Draw the boundary above terrain and props so it remains readable.
+    var boundary := Line2D.new()
+    boundary.name = "BattlefieldBoundary"
+    boundary.points = PackedVector2Array([
+        Vector2(0.0, -8.0),
+        Vector2(3200.0, 1592.0),
+        Vector2(0.0, 3192.0),
+        Vector2(-3200.0, 1592.0),
+        Vector2(0.0, -8.0)
+    ])
+    boundary.width = 2.2
+    boundary.default_color = Color("#c6a56a", 0.92)
+    boundary.antialiased = true
+    boundary.z_index = 100
+    add_child(boundary)
 
 func _generate_terrain() -> void:
     terrain_grid.resize(BLKMapData.MAP_WIDTH * BLKMapData.MAP_HEIGHT)
