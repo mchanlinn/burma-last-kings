@@ -131,7 +131,7 @@ func _build_interface() -> void:
     map_texture = TextureRect.new()
     map_texture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     map_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-    map_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    map_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
     map_texture.mouse_filter = Control.MOUSE_FILTER_STOP
     map_texture.gui_input.connect(_on_map_gui_input)
     map_texture.resized.connect(_reposition_mine_markers)
@@ -628,7 +628,9 @@ func _get_map_display_rect() -> Rect2:
     var image_size := map_texture.texture.get_size()
     if image_size.x <= 0.0 or image_size.y <= 0.0:
         return Rect2(Vector2.ZERO, map_texture.size)
-    var scale_factor := minf(map_texture.size.x / image_size.x, map_texture.size.y / image_size.y)
+    # Match KEEP_ASPECT_COVERED: crop the image at the long edges so the
+    # battlefield fills the screen instead of leaving black side bars.
+    var scale_factor := maxf(map_texture.size.x / image_size.x, map_texture.size.y / image_size.y)
     var drawn_size := image_size * scale_factor
     return Rect2((map_texture.size - drawn_size) * 0.5, drawn_size)
 
