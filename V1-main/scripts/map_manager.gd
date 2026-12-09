@@ -1,10 +1,11 @@
 extends Control
 
 const MAP_DIR := "user://maps"
+const BLKMapPreview = preload("res://scripts/map_preview.gd")
 const GOLD := Color("#d9ad55")
 const CREAM := Color("#ead9b5")
 const PANEL := Color("#28180f")
-const OFFICIAL_MAPS := [{"name":"River Crown Valley", "size":126, "players":8, "preview":"res://assets/official_frontier_map.png", "description":"Official 8-player skirmish test map • Read-only source"}]
+const OFFICIAL_MAPS := [\n    {"id":"river_crown_valley", "name":"River Crown Valley", "size":126, "players":8, "preview":"res://assets/official_frontier_map.png", "description":"Official 8-player skirmish test map • Read-only source"},\n    {"id":"frontier_stronghold", "name":"Frontier Stronghold", "size":200, "players":2, "preview":"", "description":"Official 1 vs 1 isometric battlefield • Read-only source"}\n]
 
 var selected_path := ""
 var selected_name := ""
@@ -214,7 +215,12 @@ func _refresh_maps() -> void:
     for child in grid.get_children():
         child.queue_free()
     for official in OFFICIAL_MAPS:
-        _add_map_card(str(official.name), int(official.size), int(official.players), true, "", load(str(official.preview)))
+        var preview: Texture2D
+        if str(official.get("id", "")) == "frontier_stronghold":
+            preview = BLKMapPreview.create_frontier_texture()
+        else:
+            preview = load(str(official.get("preview", "")))
+        _add_map_card(str(official.name), int(official.size), int(official.players), true, "", preview, str(official.get("id", "")))
     var files := DirAccess.get_files_at(MAP_DIR)
     for file_name in files:
         if file_name.get_extension().to_lower() != "json":
@@ -238,7 +244,7 @@ func _refresh_maps() -> void:
     elif selected_path == "" and not selected_is_official:
         _show_empty_detail()
 
-func _add_map_card(map_title: String, map_size: int, players: int, is_official: bool, path: String, preview: Texture2D) -> void:
+func _add_map_card(map_title: String, map_size: int, players: int, is_official: bool, path: String, preview: Texture2D, map_id: String = "") -> void:
     var card := PanelContainer.new()
     card.custom_minimum_size = Vector2(190, 185)
     var style := StyleBoxFlat.new()
@@ -278,15 +284,15 @@ func _add_map_card(map_title: String, map_size: int, players: int, is_official: 
     hit.custom_minimum_size.y = 32
     hit.add_theme_font_size_override("font_size", 10)
     _style_button(hit)
-    hit.pressed.connect(func(): _select_map(map_title, map_size, players, is_official, path, preview))
+    hit.pressed.connect(func(): _select_map(map_title, map_size, players, is_official, path, preview, map_id))
     content.add_child(hit)
 
-func _select_map(map_title: String, map_size: int, players: int, is_official: bool, path: String, preview: Texture2D) -> void:
+func _select_map(map_title: String, map_size: int, players: int, is_official: bool, path: String, preview: Texture2D, map_id: String = "") -> void:
     selected_name = map_title
     selected_path = path
     selected_is_official = is_official
     MapSession.selected_path = path
-    selected_data = _read_map(path) if path != "" else {}
+    selected_data = BLKMapPreview.create_frontier_map_data() if map_id == "frontier_stronghold" else (_read_map(path) if path != "" else {})\n    MapSession.selected_map_id = map_id if map_id != "" else ("unofficial" if path != "" else "river_crown_valley")\n    MapSession.selected_map_data = selected_data.duplicate(true)
     detail_preview.texture = preview
     detail_title.text = map_title
     detail_meta.text = "%d × %d tiles\n%d / 8 Player Spawns\n%s\n%s" % [map_size, map_size, players, "OFFICIAL • READ ONLY" if is_official else "UNOFFICIAL • EDITABLE", "Hardcore source map" if is_official else "Local custom map"]
@@ -345,9 +351,13 @@ func _create_map() -> void:
         status.text = "Could not create map. Storage write failed."
 
 func _create_official_copy(map_size: int) -> void:
-    var title := "River Crown Valley Copy"
+    var title := selected_name + " Copy"
     var data: Dictionary = {}
-    if FileAccess.file_exists("res://assets/official_frontier_map.json"):
+    if selected_data.is_empty() and selected_is_official and selected_name == "Frontier Stronghold":
+        data = BLKMapPreview.create_frontier_map_data()
+    else:
+        data = selected_data.duplicate(true)
+    if data.is_empty() and FileAccess.file_exists("res://assets/official_frontier_map.json"):
         var source := FileAccess.open("res://assets/official_frontier_map.json", FileAccess.READ)
         if source:
             var parsed = JSON.parse_string(source.get_as_text())
