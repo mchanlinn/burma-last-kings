@@ -22,6 +22,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 
 MapSession="*res://scripts/map_session.gd"
 EconomyManager="*res://scripts/economy_manager.gd"
+MapVisualSettings="*res://scripts/map_visual_settings.gd"
 
 [display]
 
