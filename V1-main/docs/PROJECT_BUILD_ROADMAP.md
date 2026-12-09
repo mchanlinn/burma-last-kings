@@ -126,3 +126,11 @@ Battery use cannot be eliminated. The goal is to reduce unnecessary CPU/GPU work
 - Unit move orders request a tile route and animate through route waypoints rather than travelling in a straight line through blocked terrain.
 - Worker and Infantry retain separate movement-speed constants; route segments use linear interpolation.
 - Remaining: dynamic unit-to-unit avoidance, crowd separation, route recalculation when obstacles change during movement, and Godot/Android runtime profiling.
+
+## Battlefield Framing & Boundary (v1)
+- Dedicated battlefield viewport reserves the command-panel width and top/bottom HUD bands instead of centering the map underneath them.
+- Collapsing the command panel expands the battlefield viewport; reopening it restores the reserved side area.
+- Added a subtle perimeter outline around the isometric diamond so playable map edges are immediately readable.
+- Camera pan clamping now uses the actual isometric map bounds rather than the full TextureRect, reducing exposed outside-map space.
+- Added a dark neutral battlefield backdrop behind transparent map areas.
+- Remaining: verify touch pan/pinch behavior after viewport resizing, test all screen aspect ratios, and tune default zoom on Android hardware.
