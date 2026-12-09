@@ -80,8 +80,12 @@ Battery use cannot be eliminated. The goal is to reduce unnecessary CPU/GPU work
 
 ## Current Implementation Status
 
-- scripts/map_data.gd: initial 200 x 200 map constants, terrain IDs, coordinate helpers, and opposing spawn positions.
-- scripts/map_world.gd: procedural terrain generation with 16 x 16 chunk CanvasItems.
-- scenes/map_world.tscn: standalone map-world scene.
-- The chunk renderer is not yet connected to gameplay.gd. Current gameplay still uses the legacy PNG map preview and its UV-based marker placement.
+- scripts/map_data.gd: 200 x 200 map constants, terrain IDs, isometric coordinate conversion, opposing spawn positions, walkability, and buildable-terrain rules.
+- scripts/map_world.gd: procedural terrain generation split into 16 x 16 chunk CanvasItems (169 chunks for a 200 x 200 map).
+- scenes/map_world.tscn: standalone map-world scene retained for isolated testing.
+- scripts/gameplay.gd: the default Skirmish path now creates the isometric map world behind the existing gameplay HUD and marker layer. The renderer is fitted to the map viewport and follows the existing pan/zoom transform.
+- Building placement on the default isometric map snaps to tile centers and rejects out-of-bounds or non-buildable terrain.
+- Custom/unofficial image-preview maps still use the legacy image path; the shared map-schema importer and runtime conversion are not connected yet.
+- Existing mine/barracks/unit markers still use screen-normalized UV coordinates. A later gameplay migration must move these entities to persistent tile/world coordinates before adding robust pathfinding and collision.
+- The renderer uses procedural flat-color terrain at this stage; terrain atlas artwork, object sprites, shoreline details, and Stronghold-style environmental dressing remain upcoming work.
 - Godot runtime parsing, visual validation, Android FPS/RAM, thermal, and battery tests have not yet been performed.
