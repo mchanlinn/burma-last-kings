@@ -29,7 +29,10 @@ const BLKMapPreview = preload("res://scripts/map_preview.gd")
 const GOLD := Color("#e2b65e")
 const CREAM := Color("#f0dfbd")
 const PANEL := Color("#21140e")
-const OFFICIAL := [\n    {"id":"river_crown_valley", "name":"River Crown Valley", "width":126, "height":126, "preview":"res://assets/official_frontier_map.png", "data":"res://assets/official_frontier_map.json", "kind":"Official"},\n    {"id":"frontier_stronghold", "name":"Frontier Stronghold", "width":200, "height":200, "preview":"", "data":"", "kind":"Official", "procedural":true}\n]
+const OFFICIAL := [
+    {"id":"river_crown_valley", "name":"River Crown Valley", "width":126, "height":126, "preview":"res://assets/official_frontier_map.png", "data":"res://assets/official_frontier_map.json", "kind":"Official"},
+    {"id":"frontier_stronghold", "name":"Frontier Stronghold", "width":200, "height":200, "preview":"", "data":"", "kind":"Official", "procedural":true}
+]
 const FACTIONS := ["Burma", "Random"]
 const COLORS := [Color("#d93636"), Color("#2875d5"), Color("#3b9b55"), Color("#e0bd35"), Color("#9b59b6"), Color("#27a7a7"), Color("#d47a35"), Color("#d7d7d7")]
 
@@ -323,7 +326,8 @@ func _build_map_dialog() -> void:
     var official_page := VBoxContainer.new()
     tabs.add_child(official_page)
     tabs.set_tab_title(0, "OFFICIAL MAPS")
-    _add_map_choice(official_page, "River Crown Valley", "126 × 126  •  8 Spawn Slots  •  Classic", "res://assets/official_frontier_map.png", true, "", null, "river_crown_valley")\n    _add_map_choice(official_page, "Frontier Stronghold", "200 × 200  •  2 Spawn Slots  •  Isometric 1 vs 1", "", true, "", BLKMapPreview.create_frontier_texture(), "frontier_stronghold")
+    _add_map_choice(official_page, "River Crown Valley", "126 × 126  •  8 Spawn Slots  •  Classic", "res://assets/official_frontier_map.png", true, "", null, "river_crown_valley")
+    _add_map_choice(official_page, "Frontier Stronghold", "200 × 200  •  2 Spawn Slots  •  Isometric 1 vs 1", "", true, "", BLKMapPreview.create_frontier_texture(), "frontier_stronghold")
     var unofficial_page := VBoxContainer.new()
     tabs.add_child(unofficial_page)
     tabs.set_tab_title(1, "UNOFFICIAL MAPS")
@@ -516,7 +520,9 @@ func _play_game() -> void:
     if active.size() > selected_map.get("map_data", {}).get("spawns", []).size():
         status_label.text = "Selected map does not have enough spawn points. Choose another map or edit its spawns."
         return
-    MapSession.selected_path = str(selected_map.get("path", ""))\n    MapSession.selected_map_id = str(selected_map.get("id", "unofficial" if MapSession.selected_path != "" else "river_crown_valley"))\n    MapSession.selected_map_data = selected_map.get("map_data", {}).duplicate(true)
+    MapSession.selected_path = str(selected_map.get("path", ""))
+    MapSession.selected_map_id = str(selected_map.get("id", "unofficial" if MapSession.selected_path != "" else "river_crown_valley"))
+    MapSession.selected_map_data = selected_map.get("map_data", {}).duplicate(true)
     var starting_gold: int = [10000, 20000, 40000][gold_picker.selected]
     MapSession.set_meta("skirmish_settings", {"players":players.duplicate(true), "starting_gold":starting_gold, "game_speed":[1.0,1.5,2.0][speed_picker.selected], "map_name":selected_map.get("name","River Crown Valley"), "victory":"Standard"})
     EconomyManager.start_match(players, starting_gold)
