@@ -193,7 +193,6 @@ func set_lighting(brightness: float, contrast: float, saturation: float, warmth:
 
     for chunk in _chunks:
         chunk.atlas_texture = _atlas_texture
-        chunk.object_texture = _object_texture
         chunk.queue_redraw()
     if is_instance_valid(_object_layer):
         _object_layer.set_atlas(_object_texture)
