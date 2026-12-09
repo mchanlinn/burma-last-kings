@@ -17,6 +17,8 @@ var mine_label: Label
 var selected_label: Label
 var mine_progress: ProgressBar
 var delete_btn: Button
+var add_worker_btn: Button
+var remove_worker_btn: Button
 var build_mine_btn: Button
 var cancel_build_btn: Button
 var match_clock_label: Label
@@ -261,6 +263,23 @@ func _build_interface() -> void:
     selected_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     selected_label.add_theme_color_override("font_color", CREAM)
     side_box.add_child(selected_label)
+    var worker_controls := HBoxContainer.new()
+    worker_controls.add_theme_constant_override("separation", 4)
+    side_box.add_child(worker_controls)
+    remove_worker_btn = Button.new()
+    remove_worker_btn.text = "− WORKER"
+    remove_worker_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    remove_worker_btn.custom_minimum_size.y = 34
+    remove_worker_btn.disabled = true
+    remove_worker_btn.pressed.connect(_remove_selected_worker)
+    worker_controls.add_child(remove_worker_btn)
+    add_worker_btn = Button.new()
+    add_worker_btn.text = "+ WORKER"
+    add_worker_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    add_worker_btn.custom_minimum_size.y = 34
+    add_worker_btn.disabled = true
+    add_worker_btn.pressed.connect(_add_selected_worker)
+    worker_controls.add_child(add_worker_btn)
     mine_progress = ProgressBar.new()
     mine_progress.min_value = 0
     mine_progress.max_value = 100
@@ -740,7 +759,7 @@ func _refresh_mines() -> void:
             stored_gold += int(mine.remaining_gold)
             workers += int(mine.assigned_workers)
             production += float(mine.assigned_workers) * GOLD_PER_WORKER_PER_SECOND * float(match_settings.get("game_speed", 1.0))
-    mine_label.text = "Mines: %d\nWorkers assigned: %d\nStored gold: %s / %s\nProduction: %.1f Gold/sec" % [
+    mine_label.text = "Mines: %d\nWorkers assigned: %d\nRemaining deposit: %s / %s\nProduction: %.1f Gold/sec" % [
         mine_records.size(), workers, _format_number(stored_gold),
         _format_number(mine_records.size() * MINE_CAPACITY), production
     ]
@@ -750,23 +769,49 @@ func _refresh_mines() -> void:
     else:
         build_mine_btn.text = "BUILD GOLD MINE  •  800 G"
 
+func _add_selected_worker() -> void:
+    var record := _get_selected_record()
+    if record.is_empty():
+        return
+    var mine: Node = record.get("mine")
+    if not is_instance_valid(mine) or int(mine.remaining_gold) <= 0:
+        return
+    mine.add_workers(1)
+    _refresh_mines()
+    _refresh_selection()
+
+func _remove_selected_worker() -> void:
+    var record := _get_selected_record()
+    if record.is_empty():
+        return
+    var mine: Node = record.get("mine")
+    if not is_instance_valid(mine):
+        return
+    mine.remove_workers(1)
+    _refresh_mines()
+    _refresh_selection()
+
 func _refresh_selection() -> void:
     var record := _get_selected_record()
     delete_btn.disabled = record.is_empty()
     if record.is_empty():
+        add_worker_btn.disabled = true
+        remove_worker_btn.disabled = true
         selected_label.text = "No mine selected.\nTap a mine marker on the map."
         mine_progress.value = 0
     else:
         var mine: Node = record.get("mine")
         var remaining := int(mine.remaining_gold) if is_instance_valid(mine) else 0
         var workers := int(mine.assigned_workers) if is_instance_valid(mine) else 0
-        var depleted := remaining <= 0 or workers <= 0
-        selected_label.text = "Mine M%d  •  %s\nWorkers: %d / 3\nStored gold: %s / %s\nProduction: %.1f Gold/sec" % [
+        var depleted := remaining <= 0
+        selected_label.text = "Mine M%d  •  %s\nWorkers: %d / 3\nRemaining deposit: %s / %s\nProduction: %.1f Gold/sec" % [
             int(record.get("id", 0)), "DEPLETED" if depleted else "WORKING",
             workers, _format_number(remaining), _format_number(MINE_CAPACITY),
             float(workers) * GOLD_PER_WORKER_PER_SECOND * float(match_settings.get("game_speed", 1.0))
         ]
         mine_progress.value = float(remaining) / float(MINE_CAPACITY) * 100.0
+        add_worker_btn.disabled = depleted or workers >= WORKERS_PER_MINE
+        remove_worker_btn.disabled = depleted or workers <= 0
     for item in mine_records:
         var marker: Button = item.get("marker")
         if is_instance_valid(marker):
@@ -783,7 +828,7 @@ func _refresh_selection() -> void:
             var worker_badges: Array = item.get("workers", [])
             for badge in worker_badges:
                 if is_instance_valid(badge):
-                    badge.visible = not is_depleted
+                    badge.visible = not is_depleted and worker_badges.find(badge) < int(mine.assigned_workers)
             if is_depleted:
                 marker.text = "M%d\n0" % int(item.get("id", 0))
 
