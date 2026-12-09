@@ -5,7 +5,7 @@ extends RefCounted
 ## without changing the map renderer's tile-to-atlas contract.
 
 const TILE_SIZE := Vector2i(32, 16)
-const VARIANTS_PER_TERRAIN := 2
+const VARIANTS_PER_TERRAIN := 4
 const TERRAIN_COUNT := 7
 
 static func create_texture() -> ImageTexture:
@@ -31,38 +31,59 @@ static func _paint_tile(image: Image, terrain: int, variant: int) -> void:
                 continue
 
             var pixel_color := base
-            var pattern := posmod(px * 13 + py * 29 + terrain * 17 + variant * 7, 23)
+            var pattern := posmod(px * 13 + py * 29 + terrain * 17 + variant * 7, 29)
             if pattern == 0:
-                pixel_color = base.lightened(0.13)
-            elif pattern == 1:
-                pixel_color = base.darkened(0.10)
-            elif terrain == BLKMapData.Terrain.WATER and pattern < 5:
+                pixel_color = base.lightened(0.15)
+            elif pattern == 1 or pattern == 2:
+                pixel_color = base.darkened(0.09)
+            elif terrain == BLKMapData.Terrain.WATER and pattern < 7:
                 pixel_color = Color("#8eb8bb")
-            elif terrain == BLKMapData.Terrain.FARM and py % 4 == 0:
+            elif terrain == BLKMapData.Terrain.FARM and (py + variant) % 4 == 0:
                 pixel_color = Color("#75623e")
-            elif terrain == BLKMapData.Terrain.ROCK and pattern < 4:
+            elif terrain == BLKMapData.Terrain.ROCK and pattern < 6:
                 pixel_color = Color("#b1a78f")
+            elif terrain == BLKMapData.Terrain.GRASS and pattern < 5:
+                pixel_color = Color("#87975a") if pattern == 3 else Color("#667d43")
+            elif terrain == BLKMapData.Terrain.FOREST and pattern < 5:
+                pixel_color = Color("#5c7947") if pattern == 3 else Color("#3b5d39")
 
+            # Subtle upper-left light and lower-right shade give the diamond
+            # a tactile RTS tile bevel without using real-time 2D lights.
+            if px + py < 13 and diamond_distance < 0.82:
+                pixel_color = pixel_color.lightened(0.035)
+            elif px + py > 33 and diamond_distance < 0.82:
+                pixel_color = pixel_color.darkened(0.045)
             if diamond_distance > 0.91:
-                pixel_color = pixel_color.darkened(0.12)
+                pixel_color = pixel_color.darkened(0.10)
             image.set_pixel(origin_x + px, py, pixel_color)
 
 static func _base_color(terrain: int, variant: int) -> Color:
+    var base: Color
     match terrain:
         BLKMapData.Terrain.FOREST:
-            return Color("#496b43") if variant == 0 else Color("#42633e")
+            base = Color("#496b43")
         BLKMapData.Terrain.ROCK:
-            return Color("#918b78") if variant == 0 else Color("#817c6d")
+            base = Color("#918b78")
         BLKMapData.Terrain.WATER:
-            return Color("#477f91") if variant == 0 else Color("#4b8798")
+            base = Color("#477f91")
         BLKMapData.Terrain.SHALLOW_WATER:
-            return Color("#83aaa0")
+            base = Color("#83aaa0")
         BLKMapData.Terrain.FARM:
-            return Color("#a58e53")
+            base = Color("#a58e53")
         BLKMapData.Terrain.MOUNTAIN:
-            return Color("#777566") if variant == 0 else Color("#817d6c")
+            base = Color("#777566")
         _:
-            return Color("#718b4c") if variant == 0 else Color("#668044")
+            base = Color("#718b4c")
+
+    match variant:
+        1:
+            return base.lightened(0.045)
+        2:
+            return base.darkened(0.045)
+        3:
+            return base.lerp(Color("#8a8964"), 0.07)
+        _:
+            return base
 
 
 const OBJECT_CELL_SIZE := Vector2i(32, 32)
