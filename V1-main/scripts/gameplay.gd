@@ -42,8 +42,6 @@ var last_pinch_distance: float = 0.0
 const MAP_ZOOM_MIN := 1.0
 const MAP_ZOOM_MAX := 3.0
 const MAP_ZOOM_STEP := 0.2
-# Compress the vertical axis slightly for a Stronghold-style oblique battlefield.
-const MAP_VIEW_PITCH := 0.82
 const WORKER_MOVE_SPEED := 150.0
 const INFANTRY_MOVE_SPEED := 210.0
 const DEFAULT_MOVE_SPEED := 180.0
@@ -541,13 +539,20 @@ func _fit_map_world() -> void:
     var map_size := map_texture.size
     if map_size.x <= 0.0 or map_size.y <= 0.0:
         return
-    var world_width := float(BLKMapData.MAP_WIDTH) * BLKMapData.TILE_WIDTH
-    var world_height := float(BLKMapData.MAP_HEIGHT) * BLKMapData.TILE_HEIGHT
-    var pitched_height := world_height * MAP_VIEW_PITCH
-    var fit_scale := minf(map_size.x / world_width, map_size.y / pitched_height)
-    map_world.scale = Vector2(fit_scale, fit_scale * MAP_VIEW_PITCH)
-    var world_center := Vector2(0.0, float(BLKMapData.MAP_HEIGHT - 1) * BLKMapData.TILE_HEIGHT * 0.5)
-    map_world.position = map_size * 0.5 - Vector2(world_center.x * fit_scale, world_center.y * fit_scale * MAP_VIEW_PITCH)
+    # True 2:1 dimetric geometry: do not apply a second Y-axis pitch scale.
+    # The projected square map occupies a diamond with these full extents.
+    var world_width := float(BLKMapData.MAP_WIDTH + BLKMapData.MAP_HEIGHT) * BLKMapData.TILE_WIDTH * 0.5
+    var world_height := float(BLKMapData.MAP_WIDTH + BLKMapData.MAP_HEIGHT) * BLKMapData.TILE_HEIGHT * 0.5
+    # Cover the viewport rather than shrinking the diamond to fit inside it.
+    # This lets terrain reach the visible edges; the true map boundary is
+    # encountered by panning, not displayed as a tiny centered diamond.
+    var fit_scale := maxf(map_size.x / world_width, map_size.y / world_height)
+    map_world.scale = Vector2.ONE * fit_scale
+    var world_center := Vector2(
+        float(BLKMapData.MAP_WIDTH - BLKMapData.MAP_HEIGHT) * BLKMapData.TILE_WIDTH * 0.25,
+        float(BLKMapData.MAP_WIDTH + BLKMapData.MAP_HEIGHT - 2) * BLKMapData.TILE_HEIGHT * 0.25
+    )
+    map_world.position = map_size * 0.5 - world_center * fit_scale
 
 func _map_local_to_tile(local_position: Vector2) -> Vector2i:
     if not is_instance_valid(map_world) or map_world.scale.x <= 0.0 or map_world.scale.y <= 0.0:
@@ -1144,10 +1149,12 @@ func _clamp_map_pan() -> void:
         return
 
     if use_isometric_world and is_instance_valid(map_world):
-        # Clamp against the actual diamond's outer bounds, not the full
-        # TextureRect. This keeps the battlefield edge aligned to the viewport.
-        var world_left := Vector2(-3200.0, -8.0)
-        var world_right := Vector2(3200.0, 3192.0)
+        # Exact outer corner bounds of the current dimetric map.
+        var half_x := float(BLKMapData.MAP_HEIGHT - 1) * BLKMapData.TILE_WIDTH * 0.5
+        var right_x := float(BLKMapData.MAP_WIDTH - 1) * BLKMapData.TILE_WIDTH * 0.5
+        var bottom_y := float(BLKMapData.MAP_WIDTH + BLKMapData.MAP_HEIGHT - 2) * BLKMapData.TILE_HEIGHT * 0.5
+        var world_left := Vector2(-half_x - BLKMapData.TILE_WIDTH * 0.5, -BLKMapData.TILE_HEIGHT * 0.5)
+        var world_right := Vector2(right_x + BLKMapData.TILE_WIDTH * 0.5, bottom_y + BLKMapData.TILE_HEIGHT * 0.5)
         var bounds_position := map_world.position + Vector2(
             world_left.x * map_world.scale.x,
             world_left.y * map_world.scale.y
