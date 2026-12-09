@@ -108,7 +108,10 @@ static func create_object_texture() -> ImageTexture:
     return ImageTexture.create_from_image(image)
 
 static func get_object_region(object_index: int) -> Rect2:
-    return Rect2(posmod(object_index, OBJECT_COUNT) * OBJECT_CELL_SIZE.x, 0, OBJECT_CELL_SIZE.x, OBJECT_CELL_SIZE.y)
+    var cell_x := posmod(object_index, OBJECT_COUNT) * OBJECT_CELL_SIZE.x
+    if object_index < 3:
+        return Rect2(cell_x, 0, 32, 32)
+    return Rect2(cell_x, 0, OBJECT_CELL_SIZE.x, OBJECT_CELL_SIZE.y)
 
 static func _paint_gold_mine(image: Image, ox: int) -> void:
     _paint_shadow(image, ox, 33, 49, 15, 4)
