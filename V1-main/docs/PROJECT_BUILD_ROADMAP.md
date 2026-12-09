@@ -109,3 +109,12 @@ Battery use cannot be eliminated. The goal is to reduce unnecessary CPU/GPU work
 - `map_object_layer.gd` draws a world-space selection ring for selected buildings and units.
 - The shared object renderer calculates the visible world rectangle from the viewport transform and skips props/units outside the visible area plus a small margin.
 - Remaining: proper 2x2 footprint artwork/alignment tuning, building health/damage states, robust unit hit-testing and selection, sprite-sheet animation, and Godot/Android runtime profiling.
+
+
+## Stronghold Camera, Pitch & Battlefield Bounds (v1)
+- Added a configurable vertical pitch compression for the isometric battlefield to create a more oblique, Stronghold-like view.
+- Updated world-to-screen inverse mapping so tile picking and unit sprite positions account for the non-uniform camera scale.
+- Unit move orders now reject out-of-map and non-walkable destinations on the procedural isometric map.
+- Worker and Infantry movement speeds are independently configurable in gameplay constants.
+- Camera viewport remains clipped; zoom and pan remain constrained by the existing map viewport clamp.
+- Validation still required in Godot 4.7.2 on-device: camera framing at all zoom levels, pinch gestures, tile picking, building placement, and unit movement at map edges.
