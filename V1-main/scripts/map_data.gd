@@ -7,6 +7,20 @@ const TILE_WIDTH := 32.0
 const TILE_HEIGHT := 16.0
 const SPAWN_MARGIN_TILES := 6
 
+## Supported skirmish map presets. Dimensions are tile counts, not pixels.
+const MAP_SIZE_PRESETS := {
+    "tiny": {"label": "Tiny", "width": 120, "height": 120, "players": 2},
+    "small": {"label": "Small", "width": 144, "height": 144, "players": 3},
+    "medium": {"label": "Medium", "width": 168, "height": 168, "players": 4},
+    "normal": {"label": "Normal", "width": 200, "height": 200, "players": 6},
+    "large": {"label": "Large", "width": 220, "height": 220, "players": 8},
+    "giant": {"label": "Giant", "width": 240, "height": 240, "players": 8},
+    "ludicrous": {"label": "Ludicrous", "width": 480, "height": 480, "players": 8}
+}
+
+static func get_map_size_preset(preset_id: String) -> Dictionary:
+    return MAP_SIZE_PRESETS.get(preset_id.to_lower(), MAP_SIZE_PRESETS["normal"]).duplicate(true)
+
 enum Terrain { GRASS, FOREST, ROCK, WATER, SHALLOW_WATER, FARM, MOUNTAIN }
 
 static func tile_to_world(tile: Vector2i) -> Vector2:
