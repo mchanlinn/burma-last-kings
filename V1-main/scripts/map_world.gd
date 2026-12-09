@@ -97,12 +97,14 @@ class TerrainChunk extends Node2D:
             BLKMapData.Terrain.GRASS:
                 _draw_grass(center, x, y, variation)
             BLKMapData.Terrain.FOREST:
-                if _hash(x, y, 3) == 0:
+                if _hash(x, y, 5) == 0:
                     _draw_tree(center + Vector2(_offset(x, y, 7), _offset(y, x, 3)), variation)
             BLKMapData.Terrain.ROCK:
-                _draw_rock(center, variation)
+                if _hash(x, y, 3) == 0:
+                    _draw_rock(center, variation)
             BLKMapData.Terrain.MOUNTAIN:
-                _draw_mountain(center, variation)
+                if _hash(x, y, 5) == 0:
+                    _draw_mountain(center, variation)
             BLKMapData.Terrain.WATER, BLKMapData.Terrain.SHALLOW_WATER:
                 _draw_water_detail(center, variation)
             BLKMapData.Terrain.FARM:
@@ -113,7 +115,7 @@ class TerrainChunk extends Node2D:
             _draw_tree(center + Vector2(0, -1), variation)
 
     func _draw_grass(center: Vector2, x: int, y: int, variation: int) -> void:
-        if _hash(x, y, 2) != 0:
+        if _hash(x, y, 3) != 0:
             return
         var seed_value := _hash(x * 3 + 1, y * 5 + 2, 97)
         var tuft := center + Vector2(float(seed_value % 15) - 7.0, float((seed_value / 7) % 5) - 1.0)
