@@ -792,12 +792,11 @@ func _refresh_unit_selection() -> void:
         var marker: Button = unit.get("marker")
         if not is_instance_valid(marker):
             continue
-        var is_selected := selected_unit_ids.has(int(unit.get("id", -1)))
         var style := StyleBoxFlat.new()
-        style.bg_color = Color("#b58a36") if is_selected else (Color("#315b38") if str(unit.get("type", "")) == "worker" else Color("#7b3028"))
-        style.border_color = Color("#fff0a8") if is_selected else Color("#f0dfbd")
-        style.set_border_width_all(3 if is_selected else 2)
-        style.set_corner_radius_all(17)
+        style.bg_color = Color(0, 0, 0, 0)
+        style.border_color = Color(0, 0, 0, 0)
+        style.set_border_width_all(0)
+        style.set_corner_radius_all(0)
         marker.add_theme_stylebox_override("normal", style)
         marker.add_theme_stylebox_override("hover", style)
         marker.add_theme_stylebox_override("pressed", style)
@@ -862,6 +861,11 @@ func _set_unit_uv(unit_uv: Vector2, unit_id: int) -> void:
     for unit in produced_units:
         if int(unit.get("id", -1)) == unit_id:
             unit["uv"] = unit_uv
+            if use_isometric_world and is_instance_valid(map_world):
+                var display_rect := _get_map_display_rect()
+                var local_position := display_rect.position + unit_uv * display_rect.size
+                var world_position := (local_position - map_world.position) / maxf(map_world.scale.x, 0.001)
+                map_world.update_world_object_position("unit_%d" % unit_id, world_position)
             _reposition_mine_markers()
             return
 
@@ -891,19 +895,17 @@ func _complete_training_unit() -> void:
     var unit_type := str(order.get("type", "worker"))
     var unit_marker := Button.new()
     unit_marker.name = "Unit%d" % next_unit_id
-    unit_marker.text = "W" if unit_type == "worker" else "I"
-    unit_marker.custom_minimum_size = Vector2(34, 34)
-    unit_marker.size = Vector2(34, 34)
+    unit_marker.text = ""
+    unit_marker.custom_minimum_size = Vector2(26, 30)
+    unit_marker.size = Vector2(26, 30)
     unit_marker.focus_mode = Control.FOCUS_NONE
     unit_marker.mouse_filter = Control.MOUSE_FILTER_STOP
     unit_marker.pressed.connect(_select_unit.bind(next_unit_id))
-    unit_marker.add_theme_font_size_override("font_size", 14)
-    unit_marker.add_theme_color_override("font_color", Color.WHITE)
     var unit_style := StyleBoxFlat.new()
-    unit_style.bg_color = Color("#315b38") if unit_type == "worker" else Color("#7b3028")
-    unit_style.border_color = Color("#f0dfbd")
-    unit_style.set_border_width_all(2)
-    unit_style.set_corner_radius_all(17)
+    unit_style.bg_color = Color(0, 0, 0, 0)
+    unit_style.border_color = Color(0, 0, 0, 0)
+    unit_style.set_border_width_all(0)
+    unit_style.set_corner_radius_all(0)
     unit_marker.add_theme_stylebox_override("normal", unit_style)
     unit_marker.add_theme_stylebox_override("hover", unit_style)
     unit_marker.add_theme_stylebox_override("pressed", unit_style)
@@ -911,6 +913,10 @@ func _complete_training_unit() -> void:
     var new_unit_id := next_unit_id
     var spawn_uv := _get_new_unit_spawn_uv(new_unit_id)
     produced_units.append({"id": new_unit_id, "type": unit_type, "marker": unit_marker, "uv": spawn_uv})
+    if use_isometric_world and is_instance_valid(map_world):
+        var spawn_local := _get_map_display_rect().position + spawn_uv * _get_map_display_rect().size
+        var spawn_world := (spawn_local - map_world.position) / maxf(map_world.scale.x, 0.001)
+        map_world.add_world_object_at_position("unit_%d" % new_unit_id, unit_type, spawn_world)
     next_unit_id += 1
     _refresh_unit_selection()
     if not training_queue.is_empty():
