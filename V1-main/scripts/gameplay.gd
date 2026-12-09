@@ -59,6 +59,7 @@ const INFANTRY_TRAIN_TIME := 5.0
 var placement_kind := "mine"
 var barracks_built := false
 var barracks_marker: Button
+var build_barracks_btn: Button
 var barracks_uv := Vector2.ZERO
 var training_queue: Array[Dictionary] = []
 var training_time_left := 0.0
@@ -245,7 +246,7 @@ func _build_interface() -> void:
     barracks_title.text = "BARRACKS"
     barracks_title.add_theme_color_override("font_color", GOLD)
     side_box.add_child(barracks_title)
-    var build_barracks_btn := Button.new()
+    build_barracks_btn = Button.new()
     build_barracks_btn.text = "BUILD BARRACKS  •  1,200 G"
     build_barracks_btn.custom_minimum_size = Vector2(0, 38)
     build_barracks_btn.pressed.connect(_build_barracks)
@@ -623,6 +624,9 @@ func _try_place_barracks_at(local_position: Vector2) -> void:
         return
     barracks_uv = (local_position - display_rect.position) / display_rect.size
     barracks_built = true
+    if is_instance_valid(build_barracks_btn):
+        build_barracks_btn.disabled = true
+        build_barracks_btn.text = "BARRACKS BUILT"
     barracks_marker = Button.new()
     barracks_marker.name = "BarracksMarker"
     barracks_marker.text = "B"
@@ -676,6 +680,7 @@ func _complete_training_unit() -> void:
     unit_marker.custom_minimum_size = Vector2(34, 34)
     unit_marker.size = Vector2(34, 34)
     unit_marker.focus_mode = Control.FOCUS_NONE
+    unit_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
     unit_marker.add_theme_font_size_override("font_size", 14)
     unit_marker.add_theme_color_override("font_color", Color.WHITE)
     var unit_style := StyleBoxFlat.new()
@@ -842,6 +847,10 @@ func _is_valid_mine_location(click_position: Vector2, display_rect: Rect2) -> bo
         var uv: Vector2 = record.get("uv", Vector2.ZERO)
         var existing_position := display_rect.position + uv * display_rect.size
         if existing_position.distance_to(click_position) < MIN_MINE_SPACING_PIXELS:
+            return false
+    if barracks_built:
+        var barracks_position := display_rect.position + barracks_uv * display_rect.size
+        if barracks_position.distance_to(click_position) < 76.0:
             return false
     return true
 
