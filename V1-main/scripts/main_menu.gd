@@ -14,6 +14,7 @@ var music_player: AudioStreamPlayer
 func _ready() -> void:
     _build_background()
     _build_menu_panel()
+    _layout_panel()
     _show_main_menu()
     _start_music()
     get_viewport().size_changed.connect(_layout_panel)
