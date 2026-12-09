@@ -575,6 +575,7 @@ func _on_map_gui_input(event: InputEvent) -> void:
                 map_pointer_start = event.position
                 map_pointer_moved = false
             if active_touches.size() >= 2:
+                map_pointer_moved = true
                 last_pinch_distance = _get_touch_distance()
             elif placement_mode:
                 if not placement_candidate_set:
@@ -601,6 +602,7 @@ func _on_map_gui_input(event: InputEvent) -> void:
     elif event is InputEventScreenDrag:
         active_touches[event.index] = event.position
         if active_touches.size() >= 2:
+            map_pointer_moved = true
             var current_distance: float = _get_touch_distance()
             if last_pinch_distance > 0.0 and current_distance > 0.0:
                 var pinch_factor: float = current_distance / last_pinch_distance
