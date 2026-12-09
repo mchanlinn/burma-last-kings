@@ -729,6 +729,10 @@ func _try_place_barracks_at(local_position: Vector2) -> void:
     barracks_uv = (local_position - display_rect.position) / display_rect.size
     if use_isometric_world and is_instance_valid(map_world):
         var barracks_tile := _map_local_to_tile(local_position)
+        if not map_world.reserve_building_footprint("building_barracks", barracks_tile):
+            EconomyManager.add_gold(player_index, BARRACKS_COST)
+            info_label.text = "Barracks footprint is blocked. Choose another tile."
+            return
         map_world.add_world_object("building_barracks", "barracks", barracks_tile)
     barracks_built = true
     if is_instance_valid(build_barracks_btn):
@@ -1116,7 +1120,12 @@ func _place_gold_mine(click_position: Vector2, display_rect: Rect2) -> void:
     next_mine_id += 1
     var mine_tile := _map_local_to_tile(click_position) if use_isometric_world else Vector2i(-1, -1)
     if use_isometric_world and is_instance_valid(map_world):
-        map_world.add_world_object("building_mine_%d" % mine_id, "gold_mine", mine_tile)
+        var mine_key := "building_mine_%d" % mine_id
+        if not map_world.reserve_building_footprint(mine_key, mine_tile):
+            EconomyManager.add_gold(player_index, GOLD_MINE_COST)
+            info_label.text = "Gold Mine footprint is blocked. Choose another tile."
+            return
+        map_world.add_world_object(mine_key, "gold_mine", mine_tile)
 
     var marker := Button.new()
     marker.name = "GoldMineMarker%d" % mine_id
@@ -1178,6 +1187,8 @@ func _select_mine(mine_id: int) -> void:
     if placement_mode:
         return
     selected_mine_id = mine_id
+    if use_isometric_world and is_instance_valid(map_world):
+        map_world.set_selected_world_object("building_mine_%d" % mine_id)
     info_label.text = "Gold Mine M%d selected." % mine_id
     _refresh_selection()
 
@@ -1198,7 +1209,9 @@ func _demolish_selected_mine() -> void:
     if is_instance_valid(marker):
         marker.queue_free()
     if use_isometric_world and is_instance_valid(map_world):
-        map_world.remove_world_object("building_mine_%d" % int(record.get("id", 0)))
+        var mine_key := "building_mine_%d" % int(record.get("id", 0))
+        map_world.remove_world_object(mine_key)
+        map_world.release_building_footprint(mine_key)
     var worker_badges: Array = record.get("workers", [])
     for badge in worker_badges:
         if is_instance_valid(badge):
@@ -1281,6 +1294,9 @@ func _remove_selected_worker() -> void:
 
 func _refresh_selection() -> void:
     var record := _get_selected_record()
+    if use_isometric_world and is_instance_valid(map_world):
+        var selected_key := "building_mine_%d" % selected_mine_id if selected_mine_id >= 0 else ""
+        map_world.set_selected_world_object(selected_key)
     delete_btn.disabled = record.is_empty()
     if record.is_empty():
         add_worker_btn.disabled = true
