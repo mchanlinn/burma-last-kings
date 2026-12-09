@@ -1,8 +1,0 @@
-.godot/
-.export/
-android/build/
-*.apk
-*.aab
-*.keystore
-*.tmp
-.DS_Store
