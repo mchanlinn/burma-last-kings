@@ -26,10 +26,12 @@ const SHORE_COLOR := Color("#b5b083")
 
 var terrain_grid: PackedInt32Array = PackedInt32Array()
 var _noise := FastNoiseLite.new()
+var _atlas_texture: Texture2D
 var _chunks: Array[Node2D] = []
 
 class TerrainChunk extends Node2D:
     var grid: PackedInt32Array
+    var atlas_texture: Texture2D
     var start_x := 0
     var start_y := 0
     var end_x := 0
@@ -38,17 +40,28 @@ class TerrainChunk extends Node2D:
     var map_height := 200
 
     func _draw() -> void:
+        # Pass 1: draw every terrain diamond from the shared atlas.
         for y in range(start_y, end_y):
             for x in range(start_x, end_x):
                 var terrain := grid[y * map_width + x]
                 var center := BLKMapData.tile_to_world(Vector2i(x, y)) - position
                 var variation := _hash(x, y, 4)
-                var points := _diamond(center)
-                draw_colored_polygon(points, _base_color(terrain, variation))
-                draw_polyline(
-                    PackedVector2Array([points[0], points[1], points[2], points[3], points[0]]),
-                    Color("#344632").darkened(0.08), 0.35, true
+                var destination := Rect2(center - Vector2(16, 8), Vector2(32, 16))
+                draw_texture_rect_region(
+                    atlas_texture,
+                    destination,
+                    BLKTerrainAtlas.get_region(terrain, variation),
+                    Color.WHITE,
+                    false,
+                    true
                 )
+
+        # Pass 2: draw lightweight environment sprites/details above the ground.
+        for y in range(start_y, end_y):
+            for x in range(start_x, end_x):
+                var terrain := grid[y * map_width + x]
+                var center := BLKMapData.tile_to_world(Vector2i(x, y)) - position
+                var variation := _hash(x, y, 4)
                 _draw_terrain_detail(terrain, center, x, y, variation)
                 _draw_shoreline(center, x, y)
 
@@ -185,6 +198,7 @@ func _ready() -> void:
     _noise.frequency = 0.035
     _noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
     _generate_terrain()
+    _atlas_texture = BLKTerrainAtlas.create_texture()
     _build_chunks()
 
 func _generate_terrain() -> void:
@@ -219,6 +233,7 @@ func _build_chunks() -> void:
             var chunk := TerrainChunk.new()
             chunk.name = "TerrainChunk_%d_%d" % [start_x / CHUNK_SIZE, start_y / CHUNK_SIZE]
             chunk.grid = terrain_grid
+            chunk.atlas_texture = _atlas_texture
             chunk.start_x = start_x
             chunk.start_y = start_y
             chunk.end_x = mini(start_x + CHUNK_SIZE, BLKMapData.MAP_WIDTH)
