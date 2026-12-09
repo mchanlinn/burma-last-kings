@@ -296,6 +296,8 @@ func _select_map(map_title: String, map_size: int, players: int, is_official: bo
     selected_is_official = is_official
     MapSession.selected_path = path
     selected_data = BLKMapPreview.create_frontier_map_data() if map_id == "frontier_stronghold" else (_read_map(path) if path != "" else {})
+    if map_id == "river_crown_valley":
+        selected_data["preview"] = "res://assets/official_frontier_map.png"
     MapSession.selected_map_id = map_id if map_id != "" else ("unofficial" if path != "" else "river_crown_valley")
     MapSession.selected_map_data = selected_data.duplicate(true)
     detail_preview.texture = preview
