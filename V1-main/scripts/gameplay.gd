@@ -1066,6 +1066,8 @@ func _is_valid_mine_location(click_position: Vector2, display_rect: Rect2) -> bo
             return false
         if not BLKMapData.is_buildable(map_world.get_terrain(tile)):
             return false
+        if not map_world.can_place_building(tile):
+            return false
     # Keep the complete legacy-image building footprint inside its map bounds.
     var edge_margin := 38.0
     if use_isometric_world:
