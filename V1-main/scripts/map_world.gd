@@ -29,11 +29,11 @@ var _noise := FastNoiseLite.new()
 var _atlas_texture: Texture2D
 var _object_texture: Texture2D
 var _chunks: Array[Node2D] = []
+var _object_layer: BLKMapObjectLayer
 
 class TerrainChunk extends Node2D:
     var grid: PackedInt32Array
     var atlas_texture: Texture2D
-    var object_texture: Texture2D
     var start_x := 0
     var start_y := 0
     var end_x := 0
@@ -96,23 +96,10 @@ class TerrainChunk extends Node2D:
         match terrain:
             BLKMapData.Terrain.GRASS:
                 _draw_grass(center, x, y, variation)
-            BLKMapData.Terrain.FOREST:
-                if _hash(x, y, 5) == 0:
-                    _draw_tree(center + Vector2(_offset(x, y, 7), _offset(y, x, 3)), variation)
-            BLKMapData.Terrain.ROCK:
-                if _hash(x, y, 3) == 0:
-                    _draw_rock(center, variation)
-            BLKMapData.Terrain.MOUNTAIN:
-                if _hash(x, y, 5) == 0:
-                    _draw_mountain(center, variation)
             BLKMapData.Terrain.WATER, BLKMapData.Terrain.SHALLOW_WATER:
                 _draw_water_detail(center, variation)
             BLKMapData.Terrain.FARM:
                 _draw_farm(center, variation)
-
-        # Sparse decorative trees on open grass break up large empty fields.
-        if terrain == BLKMapData.Terrain.GRASS and _hash(x + 19, y + 7, 31) == 0:
-            _draw_tree(center + Vector2(0, -1), variation)
 
     func _draw_grass(center: Vector2, x: int, y: int, variation: int) -> void:
         if _hash(x, y, 3) != 0:
@@ -124,20 +111,6 @@ class TerrainChunk extends Node2D:
         draw_line(tuft + Vector2(1, 0), tuft + Vector2(2, -2.2), blade_color, 0.65, true)
         if seed_value % 3 == 0:
             draw_circle(center + Vector2(-7, 2), 0.65, Color("#c1b77a"))
-
-    func _draw_tree(center: Vector2, variation: int) -> void:
-        var size := Vector2(22, 28)
-        var destination := Rect2(center + Vector2(-11, -22), size)
-        draw_texture_rect_region(object_texture, destination, BLKTerrainAtlas.get_object_region(0), Color.WHITE, false, true)
-
-    func _draw_rock(center: Vector2, variation: int) -> void:
-        var offset := Vector2(float(variation % 3) - 1.0, float((variation + 1) % 3) - 1.0)
-        var destination := Rect2(center + offset + Vector2(-9, -8), Vector2(18, 16))
-        draw_texture_rect_region(object_texture, destination, BLKTerrainAtlas.get_object_region(1), Color.WHITE, false, true)
-
-    func _draw_mountain(center: Vector2, variation: int) -> void:
-        var destination := Rect2(center + Vector2(-15, -18), Vector2(30, 25))
-        draw_texture_rect_region(object_texture, destination, BLKTerrainAtlas.get_object_region(2), Color.WHITE, false, true)
 
     func _draw_water_detail(center: Vector2, variation: int) -> void:
         var y_offset := float(variation % 3) - 1.0
@@ -186,6 +159,7 @@ func _ready() -> void:
     MapVisualSettings.settings_changed.connect(_on_visual_settings_changed)
     _apply_visual_profile()
     _build_chunks()
+    _build_object_layer()
 
 func _apply_visual_profile() -> void:
     var profile: Dictionary = MapVisualSettings.get_profile()
@@ -221,6 +195,28 @@ func set_lighting(brightness: float, contrast: float, saturation: float, warmth:
         chunk.atlas_texture = _atlas_texture
         chunk.object_texture = _object_texture
         chunk.queue_redraw()
+    if is_instance_valid(_object_layer):
+        _object_layer.set_atlas(_object_texture)
+
+func _build_object_layer() -> void:
+    _object_layer = BLKMapObjectLayer.new()
+    _object_layer.name = "DepthSortedObjects"
+    _object_layer.set_atlas(_object_texture)
+    var records: Array[Dictionary] = []
+    for y in range(BLKMapData.MAP_HEIGHT):
+        for x in range(BLKMapData.MAP_WIDTH):
+            var terrain := get_terrain(Vector2i(x, y))
+            var seed_value := posmod(x * 73856093 + y * 19349663 + 83492791, 97)
+            if terrain == BLKMapData.Terrain.FOREST and seed_value % 5 == 0:
+                records.append({"kind": "tree", "tile": Vector2i(x, y), "depth": x + y})
+            elif terrain == BLKMapData.Terrain.ROCK and seed_value % 3 == 0:
+                records.append({"kind": "rock", "tile": Vector2i(x, y), "depth": x + y})
+            elif terrain == BLKMapData.Terrain.MOUNTAIN and seed_value % 5 == 0:
+                records.append({"kind": "mountain", "tile": Vector2i(x, y), "depth": x + y})
+            elif terrain == BLKMapData.Terrain.GRASS and posmod(x * 19 + y * 23 + 31, 37) == 0:
+                records.append({"kind": "tree", "tile": Vector2i(x, y), "depth": x + y})
+    _object_layer.set_objects(records)
+    add_child(_object_layer)
 
 func _generate_terrain() -> void:
     terrain_grid.resize(BLKMapData.MAP_WIDTH * BLKMapData.MAP_HEIGHT)
@@ -255,7 +251,6 @@ func _build_chunks() -> void:
             chunk.name = "TerrainChunk_%d_%d" % [start_x / CHUNK_SIZE, start_y / CHUNK_SIZE]
             chunk.grid = terrain_grid
             chunk.atlas_texture = _atlas_texture
-            chunk.object_texture = _object_texture
             chunk.start_x = start_x
             chunk.start_y = start_y
             chunk.end_x = mini(start_x + CHUNK_SIZE, BLKMapData.MAP_WIDTH)
