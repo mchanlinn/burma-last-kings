@@ -877,11 +877,20 @@ func _handle_unit_move_tap(local_position: Vector2) -> void:
             var target_local := display_rect.position + target_uv * display_rect.size
             var start_tile := _map_local_to_tile(start_local)
             var target_tile := _map_local_to_tile(target_local)
-            var route: Array[Vector2i] = map_world.find_path(start_tile, target_tile) if use_isometric_world and is_instance_valid(map_world) else []
-            if route.is_empty():
-                info_label.text = "Move order rejected: no walkable route to destination."
-                continue
-            var move_tween := _create_unit_path_tween(unit_id, route, start_uv, target_uv, move_speed, display_rect)
+            var move_tween: Tween
+            if use_isometric_world and is_instance_valid(map_world):
+                var route: Array[Vector2i] = map_world.find_path(start_tile, target_tile)
+                if route.is_empty():
+                    info_label.text = "Move order rejected: no walkable route to destination."
+                    continue
+                move_tween = _create_unit_path_tween(unit_id, route, start_uv, target_uv, move_speed, display_rect)
+            else:
+                var distance := start_uv.distance_to(target_uv) * maxf(display_rect.size.x, display_rect.size.y)
+                var duration := clampf(distance / maxf(move_speed, 1.0), 0.2, 12.0)
+                move_tween = create_tween()
+                var mover := move_tween.tween_method(Callable(self, "_set_unit_uv").bind(unit_id), start_uv, target_uv, duration)
+                mover.set_trans(Tween.TRANS_LINEAR)
+                mover.set_ease(Tween.EASE_IN_OUT)
             if move_tween != null:
                 unit_move_tweens[unit_id] = move_tween
             break
