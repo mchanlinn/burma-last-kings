@@ -42,6 +42,11 @@ var last_pinch_distance: float = 0.0
 const MAP_ZOOM_MIN := 1.0
 const MAP_ZOOM_MAX := 3.0
 const MAP_ZOOM_STEP := 0.2
+# Compress the vertical axis slightly for a Stronghold-style oblique battlefield.
+const MAP_VIEW_PITCH := 0.82
+const WORKER_MOVE_SPEED := 150.0
+const INFANTRY_MOVE_SPEED := 210.0
+const DEFAULT_MOVE_SPEED := 180.0
 var player_index := 0
 var match_settings: Dictionary = {}
 var map_data: Dictionary = {}
@@ -511,15 +516,17 @@ func _fit_map_world() -> void:
         return
     var world_width := float(BLKMapData.MAP_WIDTH) * BLKMapData.TILE_WIDTH
     var world_height := float(BLKMapData.MAP_HEIGHT) * BLKMapData.TILE_HEIGHT
-    var fit_scale := minf(map_size.x / world_width, map_size.y / world_height)
-    map_world.scale = Vector2.ONE * fit_scale
+    var pitched_height := world_height * MAP_VIEW_PITCH
+    var fit_scale := minf(map_size.x / world_width, map_size.y / pitched_height)
+    map_world.scale = Vector2(fit_scale, fit_scale * MAP_VIEW_PITCH)
     var world_center := Vector2(0.0, float(BLKMapData.MAP_HEIGHT - 1) * BLKMapData.TILE_HEIGHT * 0.5)
-    map_world.position = map_size * 0.5 - world_center * fit_scale
+    map_world.position = map_size * 0.5 - Vector2(world_center.x * fit_scale, world_center.y * fit_scale * MAP_VIEW_PITCH)
 
 func _map_local_to_tile(local_position: Vector2) -> Vector2i:
-    if not is_instance_valid(map_world) or map_world.scale.x <= 0.0:
+    if not is_instance_valid(map_world) or map_world.scale.x <= 0.0 or map_world.scale.y <= 0.0:
         return Vector2i(-1, -1)
-    var world_position := (local_position - map_world.position) / map_world.scale.x
+    var local_delta := local_position - map_world.position
+    var world_position := Vector2(local_delta.x / map_world.scale.x, local_delta.y / map_world.scale.y)
     return BLKMapData.world_to_tile(world_position)
 
 func _snap_to_isometric_tile(local_position: Vector2) -> Vector2:
@@ -819,6 +826,14 @@ func _handle_unit_move_tap(local_position: Vector2) -> void:
     var display_rect := _get_map_display_rect()
     if not display_rect.has_point(local_position):
         return
+    if use_isometric_world:
+        var destination_tile := _map_local_to_tile(local_position)
+        if not BLKMapData.is_inside(destination_tile):
+            info_label.text = "Move order rejected: destination is outside the battlefield."
+            return
+        if not BLKMapData.is_walkable(map_world.get_terrain(destination_tile)):
+            info_label.text = "Move order rejected: destination is blocked terrain."
+            return
     var destination_uv := (local_position - display_rect.position) / display_rect.size
     var destination_marker := Label.new()
     destination_marker.text = "✦"
@@ -852,7 +867,9 @@ func _handle_unit_move_tap(local_position: Vector2) -> void:
                 if is_instance_valid(old_tween) and old_tween.is_running():
                     old_tween.kill()
             var distance := start_uv.distance_to(target_uv) * maxf(display_rect.size.x, display_rect.size.y)
-            var duration := clampf(distance / 180.0, 0.35, 2.5)
+            var unit_type := str(unit.get("type", "unit"))
+            var move_speed := WORKER_MOVE_SPEED if unit_type == "worker" else INFANTRY_MOVE_SPEED if unit_type == "infantry" else DEFAULT_MOVE_SPEED
+            var duration := clampf(distance / move_speed, 0.2, 12.0)
             var move_tween := create_tween()
             var mover := move_tween.tween_method(Callable(self, "_set_unit_uv").bind(unit_id), start_uv, target_uv, duration)
             mover.set_trans(Tween.TRANS_SINE)
@@ -868,7 +885,10 @@ func _set_unit_uv(unit_uv: Vector2, unit_id: int) -> void:
             if use_isometric_world and is_instance_valid(map_world):
                 var display_rect := _get_map_display_rect()
                 var local_position := display_rect.position + unit_uv * display_rect.size
-                var world_position := (local_position - map_world.position) / maxf(map_world.scale.x, 0.001)
+                var scale_x := maxf(map_world.scale.x, 0.001)
+                var scale_y := maxf(map_world.scale.y, 0.001)
+                var local_delta := local_position - map_world.position
+                var world_position := Vector2(local_delta.x / scale_x, local_delta.y / scale_y)
                 map_world.update_world_object_position("unit_%d" % unit_id, world_position)
             _reposition_mine_markers()
             return
