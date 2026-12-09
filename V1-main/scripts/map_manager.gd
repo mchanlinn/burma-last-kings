@@ -5,7 +5,10 @@ const BLKMapPreview = preload("res://scripts/map_preview.gd")
 const GOLD := Color("#d9ad55")
 const CREAM := Color("#ead9b5")
 const PANEL := Color("#28180f")
-const OFFICIAL_MAPS := [\n    {"id":"river_crown_valley", "name":"River Crown Valley", "size":126, "players":8, "preview":"res://assets/official_frontier_map.png", "description":"Official 8-player skirmish test map • Read-only source"},\n    {"id":"frontier_stronghold", "name":"Frontier Stronghold", "size":200, "players":2, "preview":"", "description":"Official 1 vs 1 isometric battlefield • Read-only source"}\n]
+const OFFICIAL_MAPS := [
+    {"id":"river_crown_valley", "name":"River Crown Valley", "size":126, "players":8, "preview":"res://assets/official_frontier_map.png", "description":"Official 8-player skirmish test map • Read-only source"},
+    {"id":"frontier_stronghold", "name":"Frontier Stronghold", "size":200, "players":2, "preview":"", "description":"Official 1 vs 1 isometric battlefield • Read-only source"}
+]
 
 var selected_path := ""
 var selected_name := ""
@@ -292,7 +295,9 @@ func _select_map(map_title: String, map_size: int, players: int, is_official: bo
     selected_path = path
     selected_is_official = is_official
     MapSession.selected_path = path
-    selected_data = BLKMapPreview.create_frontier_map_data() if map_id == "frontier_stronghold" else (_read_map(path) if path != "" else {})\n    MapSession.selected_map_id = map_id if map_id != "" else ("unofficial" if path != "" else "river_crown_valley")\n    MapSession.selected_map_data = selected_data.duplicate(true)
+    selected_data = BLKMapPreview.create_frontier_map_data() if map_id == "frontier_stronghold" else (_read_map(path) if path != "" else {})
+    MapSession.selected_map_id = map_id if map_id != "" else ("unofficial" if path != "" else "river_crown_valley")
+    MapSession.selected_map_data = selected_data.duplicate(true)
     detail_preview.texture = preview
     detail_title.text = map_title
     detail_meta.text = "%d × %d tiles\n%d / 8 Player Spawns\n%s\n%s" % [map_size, map_size, players, "OFFICIAL • READ ONLY" if is_official else "UNOFFICIAL • EDITABLE", "Hardcore source map" if is_official else "Local custom map"]
