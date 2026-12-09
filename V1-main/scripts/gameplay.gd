@@ -501,7 +501,7 @@ func _load_battlefield_preview() -> void:
 
 func _on_map_texture_resized() -> void:
     _fit_map_world()
-    _reposition_mine_markers()
+    _apply_map_transform()
 
 func _fit_map_world() -> void:
     if not use_isometric_world or not is_instance_valid(map_world) or not is_instance_valid(map_texture):
@@ -1003,9 +1003,28 @@ func _reset_map_view() -> void:
     map_pan = Vector2.ZERO
     _apply_map_transform()
 
+## Keep the transformed battlefield inside its fixed screen viewport.
+## At 1x the map cannot drift; at higher zoom levels it can pan only as far
+## as the scaled map edges allow, preventing empty space from entering view.
+func _clamp_map_pan() -> void:
+    if not is_instance_valid(map_texture):
+        map_pan = Vector2.ZERO
+        return
+
+    var viewport_size := map_texture.size
+    if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+        map_pan = Vector2.ZERO
+        return
+
+    var max_pan := viewport_size * maxf(map_zoom - 1.0, 0.0) * 0.5
+    map_pan.x = clampf(map_pan.x, -max_pan.x, max_pan.x)
+    map_pan.y = clampf(map_pan.y, -max_pan.y, max_pan.y)
+
 func _apply_map_transform() -> void:
     if not is_instance_valid(map_texture):
         return
+    map_zoom = clampf(map_zoom, MAP_ZOOM_MIN, MAP_ZOOM_MAX)
+    _clamp_map_pan()
     map_texture.pivot_offset = map_texture.size * 0.5
     map_texture.scale = Vector2.ONE * map_zoom
     map_texture.position = map_pan
