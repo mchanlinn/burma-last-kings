@@ -81,12 +81,15 @@ Battery use cannot be eliminated. The goal is to reduce unnecessary CPU/GPU work
 ## Current Implementation Status
 
 - scripts/map_data.gd: 200 x 200 map constants, terrain IDs, isometric coordinate conversion, opposing spawn positions, walkability, and buildable-terrain rules.
+- scripts/map_preview.gd: creates a deterministic top-down map-select thumbnail and 2-player spawn metadata for the generated Frontier Stronghold battlefield.
+- scripts/skirmish.gd: the map selector now lists Frontier Stronghold (200 x 200, 2 spawn slots, isometric 1 vs 1) alongside River Crown Valley; it is selected by default and displays its generated preview.
+- scripts/map_manager.gd: the Official Maps library also lists Frontier Stronghold with a generated preview thumbnail.
 - scripts/map_world.gd: procedural terrain generation split into 16 x 16 chunk CanvasItems (169 chunks for a 200 x 200 map).
 - scenes/map_world.tscn: standalone map-world scene retained for isolated testing.
-- scripts/gameplay.gd: the default Skirmish path now creates the isometric map world behind the existing gameplay HUD and marker layer. The renderer is fitted to the map viewport and follows the existing pan/zoom transform.
+- scripts/gameplay.gd: selecting Frontier Stronghold is now carried through MapSession by map ID and map metadata; gameplay creates the isometric map world for that ID. Other official/custom selections retain the legacy image-preview path until their map data is converted to the shared runtime.
 - Building placement on the default isometric map snaps to tile centers and rejects out-of-bounds or non-buildable terrain.
 - Custom/unofficial image-preview maps still use the legacy image path; the shared map-schema importer and runtime conversion are not connected yet.
 - Existing mine/barracks/unit markers still use screen-normalized UV coordinates. A later gameplay migration must move these entities to persistent tile/world coordinates before adding robust pathfinding and collision.
 - scripts/map_terrain_atlas.gd: creates a compact 14-cell (7 terrain types x 2 variants) isometric terrain atlas once at map startup. The generated atlas uses transparent diamond edges and deterministic pixel variation; it is a replaceable procedural placeholder, not final hand-painted art.
 - scripts/map_world.gd: chunk renderer now draws terrain from the shared atlas in a ground pass, then draws lightweight grass, tree, rock, mountain, farm, water, and shoreline details in a second pass. The map still uses 16 x 16 chunks and does not create one node per tile. Environment details are currently vector-drawn within chunk CanvasItems rather than imported PNG Sprite2D assets; authored object sprite sheets, depth-sorted prop placement, and runtime visual tuning remain upcoming work.
-- Godot runtime parsing and visual validation of the Terrain Graphics, Terrain Atlas, and Object Sprite v1 passes have not yet been performed. Android FPS/RAM, thermal, and battery tests also remain outstanding.
+- Godot runtime parsing and visual validation of the Terrain Graphics, Terrain Atlas, Object Sprite, and Map Select integration passes have not yet been performed. Android FPS/RAM, thermal, and battery tests also remain outstanding.
