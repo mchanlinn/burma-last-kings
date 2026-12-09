@@ -27,11 +27,13 @@ const SHORE_COLOR := Color("#b5b083")
 var terrain_grid: PackedInt32Array = PackedInt32Array()
 var _noise := FastNoiseLite.new()
 var _atlas_texture: Texture2D
+var _object_texture: Texture2D
 var _chunks: Array[Node2D] = []
 
 class TerrainChunk extends Node2D:
     var grid: PackedInt32Array
     var atlas_texture: Texture2D
+    var object_texture: Texture2D
     var start_x := 0
     var start_y := 0
     var end_x := 0
@@ -122,37 +124,18 @@ class TerrainChunk extends Node2D:
             draw_circle(center + Vector2(-7, 2), 0.65, Color("#c1b77a"))
 
     func _draw_tree(center: Vector2, variation: int) -> void:
-        var trunk := center + Vector2(0, 1)
-        draw_line(trunk, trunk + Vector2(0, 4), Color("#60452d"), 1.7, true)
-        draw_circle(center + Vector2(0, -2), 5.0, Color("#294a32"))
-        draw_circle(center + Vector2(-2.5, -3.2), 3.7, Color("#3e6840"))
-        draw_circle(center + Vector2(2.5, -3.0), 3.5, Color("#527a46"))
-        draw_circle(center + Vector2(-1, -5.0), 2.1, Color("#6e8b4d").darkened(float(variation) * 0.025))
+        var size := Vector2(22, 28)
+        var destination := Rect2(center + Vector2(-11, -22), size)
+        draw_texture_rect_region(object_texture, destination, BLKTerrainAtlas.get_object_region(0), Color.WHITE, false, true)
 
     func _draw_rock(center: Vector2, variation: int) -> void:
         var offset := Vector2(float(variation % 3) - 1.0, float((variation + 1) % 3) - 1.0)
-        var p := center + offset
-        draw_colored_polygon(PackedVector2Array([
-            p + Vector2(-5, 2), p + Vector2(-3, -2),
-            p + Vector2(1, -4), p + Vector2(5, -1),
-            p + Vector2(4, 3), p + Vector2(-2, 4)
-        ]), Color("#625f55"))
-        draw_line(p + Vector2(-2, -1), p + Vector2(1, -3), Color("#c0b69a"), 0.8, true)
-        draw_circle(p + Vector2(7, 3), 1.2, Color("#aaa28e"))
+        var destination := Rect2(center + offset + Vector2(-9, -8), Vector2(18, 16))
+        draw_texture_rect_region(object_texture, destination, BLKTerrainAtlas.get_object_region(1), Color.WHITE, false, true)
 
     func _draw_mountain(center: Vector2, variation: int) -> void:
-        var peak_height := 7.0 + float(variation)
-        draw_colored_polygon(PackedVector2Array([
-            center + Vector2(-10, 4), center + Vector2(-4, -peak_height),
-            center + Vector2(2, -2), center + Vector2(7, -5),
-            center + Vector2(12, 4)
-        ]), Color("#55584f"))
-        draw_colored_polygon(PackedVector2Array([
-            center + Vector2(-4, -peak_height),
-            center + Vector2(0, -peak_height + 5),
-            center + Vector2(2, -2),
-            center + Vector2(-1, -1)
-        ]), Color("#b6ad91"))
+        var destination := Rect2(center + Vector2(-15, -18), Vector2(30, 25))
+        draw_texture_rect_region(object_texture, destination, BLKTerrainAtlas.get_object_region(2), Color.WHITE, false, true)
 
     func _draw_water_detail(center: Vector2, variation: int) -> void:
         var y_offset := float(variation % 3) - 1.0
@@ -199,6 +182,7 @@ func _ready() -> void:
     _noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
     _generate_terrain()
     _atlas_texture = BLKTerrainAtlas.create_texture()
+    _object_texture = BLKTerrainAtlas.create_object_texture()
     _build_chunks()
 
 func _generate_terrain() -> void:
@@ -234,6 +218,7 @@ func _build_chunks() -> void:
             chunk.name = "TerrainChunk_%d_%d" % [start_x / CHUNK_SIZE, start_y / CHUNK_SIZE]
             chunk.grid = terrain_grid
             chunk.atlas_texture = _atlas_texture
+            chunk.object_texture = _object_texture
             chunk.start_x = start_x
             chunk.start_y = start_y
             chunk.end_x = mini(start_x + CHUNK_SIZE, BLKMapData.MAP_WIDTH)
