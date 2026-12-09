@@ -86,18 +86,96 @@ static func _base_color(terrain: int, variant: int) -> Color:
             return base
 
 
-const OBJECT_CELL_SIZE := Vector2i(32, 32)
-const OBJECT_COUNT := 3
+const OBJECT_CELL_SIZE := Vector2i(64, 64)
+const OBJECT_COUNT := 7
+const OBJECT_TREE := 0
+const OBJECT_ROCK := 1
+const OBJECT_MOUNTAIN := 2
+const OBJECT_GOLD_MINE := 3
+const OBJECT_BARRACKS := 4
+const OBJECT_HOUSE := 5
+const OBJECT_PAGODA := 6
 
 static func create_object_texture() -> ImageTexture:
     var image := Image.create(OBJECT_CELL_SIZE.x * OBJECT_COUNT, OBJECT_CELL_SIZE.y, false, Image.FORMAT_RGBA8)
     _paint_tree(image, 0)
     _paint_rock(image, OBJECT_CELL_SIZE.x)
     _paint_mountain(image, OBJECT_CELL_SIZE.x * 2)
+    _paint_gold_mine(image, OBJECT_CELL_SIZE.x * 3)
+    _paint_barracks(image, OBJECT_CELL_SIZE.x * 4)
+    _paint_house(image, OBJECT_CELL_SIZE.x * 5)
+    _paint_pagoda(image, OBJECT_CELL_SIZE.x * 6)
     return ImageTexture.create_from_image(image)
 
 static func get_object_region(object_index: int) -> Rect2:
     return Rect2(posmod(object_index, OBJECT_COUNT) * OBJECT_CELL_SIZE.x, 0, OBJECT_CELL_SIZE.x, OBJECT_CELL_SIZE.y)
+
+static func _paint_gold_mine(image: Image, ox: int) -> void:
+    _paint_shadow(image, ox, 33, 49, 15, 4)
+    _fill_rect(image, ox, Rect2i(17, 25, 30, 22), Color("#796044"))
+    _fill_rect(image, ox, Rect2i(20, 28, 24, 17), Color("#a27c4e"))
+    _fill_rect(image, ox, Rect2i(24, 32, 16, 13), Color("#4a392d"))
+    _fill_polygon(image, ox, PackedVector2Array([Vector2(12, 28), Vector2(31, 12), Vector2(52, 28)]), Color("#8b6840"))
+    _fill_polygon(image, ox, PackedVector2Array([Vector2(17, 27), Vector2(31, 17), Vector2(46, 27)]), Color("#c39b59"))
+    _fill_rect(image, ox, Rect2i(29, 35, 5, 12), Color("#332b25"))
+    _fill_rect(image, ox, Rect2i(18, 45, 28, 3), Color("#59432f"))
+
+static func _paint_barracks(image: Image, ox: int) -> void:
+    _paint_shadow(image, ox, 32, 51, 19, 4)
+    _fill_rect(image, ox, Rect2i(12, 27, 40, 24), Color("#755039"))
+    _fill_rect(image, ox, Rect2i(17, 31, 30, 17), Color("#b18455"))
+    _fill_rect(image, ox, Rect2i(27, 37, 10, 14), Color("#382a24"))
+    _fill_polygon(image, ox, PackedVector2Array([Vector2(8, 29), Vector2(32, 10), Vector2(56, 29)]), Color("#71372d"))
+    _fill_polygon(image, ox, PackedVector2Array([Vector2(12, 27), Vector2(32, 14), Vector2(52, 27)]), Color("#a64c36"))
+    _fill_polygon(image, ox, PackedVector2Array([Vector2(12, 27), Vector2(32, 31), Vector2(52, 27), Vector2(32, 23)]), Color("#5b3028"))
+    _fill_rect(image, ox, Rect2i(14, 47, 36, 3), Color("#d0aa67"))
+
+static func _paint_house(image: Image, ox: int) -> void:
+    _paint_shadow(image, ox, 32, 51, 15, 4)
+    _fill_rect(image, ox, Rect2i(17, 29, 30, 21), Color("#a8784b"))
+    _fill_rect(image, ox, Rect2i(21, 34, 22, 14), Color("#d2ae78"))
+    _fill_rect(image, ox, Rect2i(29, 39, 8, 11), Color("#4b3528"))
+    _fill_polygon(image, ox, PackedVector2Array([Vector2(12, 30), Vector2(32, 15), Vector2(52, 30)]), Color("#65402f"))
+    _fill_polygon(image, ox, PackedVector2Array([Vector2(16, 28), Vector2(32, 19), Vector2(48, 28)]), Color("#9a6240"))
+    _fill_rect(image, ox, Rect2i(17, 47, 30, 3), Color("#67452f"))
+
+static func _paint_pagoda(image: Image, ox: int) -> void:
+    _paint_shadow(image, ox, 32, 54, 17, 4)
+    _fill_rect(image, ox, Rect2i(20, 39, 24, 12), Color("#c49a55"))
+    _fill_rect(image, ox, Rect2i(24, 31, 16, 10), Color("#e0bd70"))
+    _fill_polygon(image, ox, PackedVector2Array([Vector2(13, 34), Vector2(32, 24), Vector2(51, 34), Vector2(32, 39)]), Color("#a94b32"))
+    _fill_polygon(image, ox, PackedVector2Array([Vector2(17, 27), Vector2(32, 18), Vector2(47, 27), Vector2(32, 32)]), Color("#c65a38"))
+    _fill_polygon(image, ox, PackedVector2Array([Vector2(22, 19), Vector2(32, 11), Vector2(42, 19), Vector2(32, 23)]), Color("#d5a84f"))
+    _fill_rect(image, ox, Rect2i(30, 7, 4, 7), Color("#f0d27b"))
+    _fill_rect(image, ox, Rect2i(18, 35, 28, 2), Color("#f0d27b"))
+
+static func _paint_shadow(image: Image, ox: int, cx: int, cy: int, rx: int, ry: int) -> void:
+    for y in range(cy - ry, cy + ry + 1):
+        for x in range(cx - rx, cx + rx + 1):
+            var dx := float(x - cx) / float(rx)
+            var dy := float(y - cy) / float(ry)
+            if dx * dx + dy * dy <= 1.0:
+                image.set_pixel(ox + x, y, Color(0.10, 0.12, 0.09, 0.58))
+
+static func _fill_rect(image: Image, ox: int, rect: Rect2i, color: Color) -> void:
+    for y in range(rect.position.y, rect.end.y):
+        for x in range(rect.position.x, rect.end.x):
+            image.set_pixel(ox + x, y, color)
+
+static func _fill_polygon(image: Image, ox: int, points: PackedVector2Array, color: Color) -> void:
+    var min_x := 64
+    var min_y := 64
+    var max_x := 0
+    var max_y := 0
+    for point in points:
+        min_x = mini(min_x, int(point.x))
+        min_y = mini(min_y, int(point.y))
+        max_x = maxi(max_x, int(point.x))
+        max_y = maxi(max_y, int(point.y))
+    for y in range(min_y, max_y + 1):
+        for x in range(min_x, max_x + 1):
+            if Geometry2D.is_point_in_polygon(Vector2(x, y), points):
+                image.set_pixel(ox + x, y, color)
 
 static func _paint_tree(image: Image, origin_x: int) -> void:
     # Ground shadow.
