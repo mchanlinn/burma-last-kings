@@ -31,3 +31,6 @@ static func is_inside(tile: Vector2i) -> bool:
 
 static func is_walkable(terrain: int) -> bool:
     return terrain not in [Terrain.WATER, Terrain.MOUNTAIN]
+
+static func is_buildable(terrain: int) -> bool:
+    return terrain in [Terrain.GRASS, Terrain.FARM]
