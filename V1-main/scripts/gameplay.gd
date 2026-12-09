@@ -578,6 +578,7 @@ func _on_map_gui_input(event: InputEvent) -> void:
                 map_pointer_moved = true
                 last_pinch_distance = _get_touch_distance()
             elif placement_mode:
+                map_pointer_moved = true
                 if not placement_candidate_set:
                     placement_candidate_position = event.position
                     placement_candidate_set = true
@@ -780,7 +781,10 @@ func _handle_unit_move_tap(local_position: Vector2) -> void:
             if int(unit.get("id", -1)) != unit_id:
                 continue
             var start_uv: Vector2 = unit.get("uv", barracks_uv)
-            var formation_offset := Vector2(float(i % 3 - 1) * 22.0 / display_rect.size.x, float(int(i / 3)) * 22.0 / display_rect.size.y)
+            var row_start := int(i / 3) * 3
+            var row_count := mini(3, selected_count - row_start)
+            var column := i % 3
+            var formation_offset := Vector2((float(column) - float(row_count - 1) * 0.5) * 22.0 / display_rect.size.x, float(int(i / 3)) * 22.0 / display_rect.size.y)
             var target_uv := Vector2(clampf(destination_uv.x + formation_offset.x, 0.02, 0.98), clampf(destination_uv.y + formation_offset.y, 0.02, 0.98))
             if unit_move_tweens.has(unit_id):
                 var old_tween: Tween = unit_move_tweens[unit_id]
