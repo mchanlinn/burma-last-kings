@@ -166,7 +166,17 @@ func _build_interface() -> void:
     map_view = Control.new()
     map_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     map_view.clip_contents = true
+    map_view.offset_top = 56
+    map_view.offset_bottom = -48
     map_panel.add_child(map_view)
+
+    var map_backdrop := ColorRect.new()
+    map_backdrop.name = "BattlefieldBackdrop"
+    map_backdrop.color = Color("#171b14")
+    map_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    map_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    map_view.add_child(map_backdrop)
+
     map_texture = TextureRect.new()
     map_texture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     map_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -204,6 +214,7 @@ func _build_interface() -> void:
     side_panel.offset_bottom = -48
     side_panel.z_index = 15
     root.add_child(side_panel)
+    _update_map_viewport_layout()
     var side_scroll := ScrollContainer.new()
     side_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -457,7 +468,23 @@ func _toggle_command_menu() -> void:
     side_collapsed = not side_collapsed
     if is_instance_valid(side_panel):
         side_panel.visible = not side_collapsed
+    _update_map_viewport_layout()
     _position_menu_toggle()
+
+## Reserve a dedicated battlefield viewport beside the command panel.
+## This prevents the map center from sitting underneath the HUD.
+func _update_map_viewport_layout() -> void:
+    if not is_instance_valid(map_view):
+        return
+    map_view.offset_top = 56
+    map_view.offset_bottom = -48
+    if side_collapsed:
+        map_view.offset_right = 0.0
+    else:
+        var panel_width := clampf(get_viewport_rect().size.x * 0.30, 190.0, 250.0)
+        map_view.offset_right = -panel_width - 14.0
+    _fit_map_world()
+    _apply_map_transform()
 
 func _load_battlefield_preview() -> void:
     var path := MapSession.selected_path
@@ -1114,6 +1141,43 @@ func _clamp_map_pan() -> void:
     var viewport_size := map_texture.size
     if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
         map_pan = Vector2.ZERO
+        return
+
+    if use_isometric_world and is_instance_valid(map_world):
+        # Clamp against the actual diamond's outer bounds, not the full
+        # TextureRect. This keeps the battlefield edge aligned to the viewport.
+        var world_left := Vector2(-3200.0, -8.0)
+        var world_right := Vector2(3200.0, 3192.0)
+        var bounds_position := map_world.position + Vector2(
+            world_left.x * map_world.scale.x,
+            world_left.y * map_world.scale.y
+        )
+        var bounds_end := map_world.position + Vector2(
+            world_right.x * map_world.scale.x,
+            world_right.y * map_world.scale.y
+        )
+        var center := viewport_size * 0.5
+        var transformed_position := center + map_pan + (bounds_position - center) * map_zoom
+        var transformed_end := center + map_pan + (bounds_end - center) * map_zoom
+        var transformed_size := transformed_end - transformed_position
+
+        if transformed_size.x >= viewport_size.x:
+            map_pan.x = clampf(
+                map_pan.x,
+                viewport_size.x - transformed_end.x,
+                -transformed_position.x
+            )
+        else:
+            map_pan.x = viewport_size.x * 0.5 - (transformed_position.x + transformed_end.x) * 0.5
+
+        if transformed_size.y >= viewport_size.y:
+            map_pan.y = clampf(
+                map_pan.y,
+                viewport_size.y - transformed_end.y,
+                -transformed_position.y
+            )
+        else:
+            map_pan.y = viewport_size.y * 0.5 - (transformed_position.y + transformed_end.y) * 0.5
         return
 
     var max_pan := viewport_size * maxf(map_zoom - 1.0, 0.0) * 0.5
