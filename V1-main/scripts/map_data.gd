@@ -17,7 +17,7 @@ static func world_to_tile(world: Vector2) -> Vector2i:
     var half_h := TILE_HEIGHT * 0.5
     var tx := int(floor(world.x / half_w + world.y / half_h) * 0.5)
     var ty := int(floor(world.y / half_h - world.x / half_w) * 0.5)
-    return Vector2i(clampi(tx, 0, MAP_WIDTH - 1), clampi(ty, 0, MAP_HEIGHT - 1))
+    return Vector2i(tx, ty)
 
 static func get_spawn_tiles() -> Array[Vector2i]:
     # Two opposing corner starts, kept six tiles inside the map boundary.
