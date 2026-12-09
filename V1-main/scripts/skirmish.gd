@@ -25,6 +25,7 @@ class SpawnMarkerOverlay:
             draw_string(font, text_pos + Vector2(1.0, 1.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, Color(0.05, 0.04, 0.03, 0.95))
             draw_string(font, text_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, Color.WHITE)
 
+const BLKMapPreview = preload("res://scripts/map_preview.gd")
 const GOLD := Color("#e2b65e")
 const CREAM := Color("#f0dfbd")
 const PANEL := Color("#21140e")
