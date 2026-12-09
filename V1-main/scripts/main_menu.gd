@@ -67,10 +67,18 @@ func _build_menu_panel() -> void:
     gap.custom_minimum_size.y = 8
     outer.add_child(gap)
 
+    var content_scroll := ScrollContainer.new()
+    content_scroll.name = "MenuContentScroll"
+    content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    content_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    outer.add_child(content_scroll)
+
     content = VBoxContainer.new()
     content.name = "MenuContent"
-    content.add_theme_constant_override("separation", 10)
-    outer.add_child(content)
+    content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    content.add_theme_constant_override("separation", 8)
+    content_scroll.add_child(content)
 
     var version := Label.new()
     version.text = "PROTOTYPE v0.1"
